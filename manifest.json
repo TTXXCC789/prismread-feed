@@ -1,0 +1,213 @@
+{
+  "updatedAt": "2026-12-05 16:36 UTC",
+  "totalSources": 22,
+  "succeededSources": 22,
+  "totalArticles": 260,
+  "groupCounts": {
+    "国内英文特稿": 15,
+    "深度思想与心理": 64,
+    "前沿科技与科学": 61,
+    "商业管理与财商": 42,
+    "HBR 音文精听": 78
+  },
+  "sources": [
+    {
+      "title": "HBR Cold Call (哈佛商学院真实案例课)",
+      "groupName": "HBR 音文精听",
+      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/cold-call",
+      "ok": true,
+      "count": 18,
+      "elapsedMs": 2399,
+      "error": ""
+    },
+    {
+      "title": "HBR IdeaCast (哈佛商业评论旗舰播客)",
+      "groupName": "HBR 音文精听",
+      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/ideacast",
+      "ok": true,
+      "count": 30,
+      "elapsedMs": 1736,
+      "error": ""
+    },
+    {
+      "title": "HBR On Leadership (领导力与组织管理)",
+      "groupName": "HBR 音文精听",
+      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/on-leadership",
+      "ok": true,
+      "count": 18,
+      "elapsedMs": 2202,
+      "error": ""
+    },
+    {
+      "title": "HBR On Strategy (商业战略与竞争案例)",
+      "groupName": "HBR 音文精听",
+      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/on-strategy",
+      "ok": true,
+      "count": 18,
+      "elapsedMs": 2418,
+      "error": ""
+    },
+    {
+      "title": "HBR Women at Work (职场博弈与沟通)",
+      "groupName": "HBR 音文精听",
+      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/women-at-work",
+      "ok": true,
+      "count": 15,
+      "elapsedMs": 1857,
+      "error": ""
+    },
+    {
+      "title": "Apple Newsroom (苹果官方英文新闻)",
+      "groupName": "前沿科技与科学",
+      "xmlUrl": "https://www.apple.com/newsroom/rss-feed.rss",
+      "ok": true,
+      "count": 10,
+      "elapsedMs": 16236,
+      "error": ""
+    },
+    {
+      "title": "Harvard Gazette (哈佛大学校报深度报道)",
+      "groupName": "前沿科技与科学",
+      "xmlUrl": "https://news.harvard.edu/gazette/feed/",
+      "ok": true,
+      "count": 12,
+      "elapsedMs": 1498,
+      "error": ""
+    },
+    {
+      "title": "MIT News (麻省理工前沿科技)",
+      "groupName": "前沿科技与科学",
+      "xmlUrl": "https://news.mit.edu/rss/feed",
+      "ok": true,
+      "count": 12,
+      "elapsedMs": 1057,
+      "error": ""
+    },
+    {
+      "title": "Microsoft Research (微软研究院英文博客)",
+      "groupName": "前沿科技与科学",
+      "xmlUrl": "https://www.microsoft.com/en-us/research/feed/",
+      "ok": true,
+      "count": 10,
+      "elapsedMs": 2237,
+      "error": ""
+    },
+    {
+      "title": "Quanta Magazine (前沿科学、数学与 AI)",
+      "groupName": "前沿科技与科学",
+      "xmlUrl": "https://www.quantamagazine.org/feed/",
+      "ok": true,
+      "count": 5,
+      "elapsedMs": 11471,
+      "error": ""
+    },
+    {
+      "title": "ScienceDaily (每日科学前沿)",
+      "groupName": "前沿科技与科学",
+      "xmlUrl": "https://www.sciencedaily.com/rss/top.xml",
+      "ok": true,
+      "count": 12,
+      "elapsedMs": 12599,
+      "error": ""
+    },
+    {
+      "title": "A Wealth of Common Sense (财商与投资)",
+      "groupName": "商业管理与财商",
+      "xmlUrl": "https://awealthofcommonsense.com/feed/",
+      "ok": true,
+      "count": 10,
+      "elapsedMs": 1894,
+      "error": ""
+    },
+    {
+      "title": "LSE Business Review (伦敦政经商业洞察)",
+      "groupName": "商业管理与财商",
+      "xmlUrl": "https://blogs.lse.ac.uk/businessreview/feed/",
+      "ok": true,
+      "count": 10,
+      "elapsedMs": 2406,
+      "error": ""
+    },
+    {
+      "title": "MIT Sloan Management Review",
+      "groupName": "商业管理与财商",
+      "xmlUrl": "https://sloanreview.mit.edu/feed/",
+      "ok": true,
+      "count": 12,
+      "elapsedMs": 961,
+      "error": ""
+    },
+    {
+      "title": "Modern MBA (商业案例拆解)",
+      "groupName": "商业管理与财商",
+      "xmlUrl": "https://modern-mba.com/feed.xml",
+      "ok": true,
+      "count": 10,
+      "elapsedMs": 955,
+      "error": ""
+    },
+    {
+      "title": "Sixth Tone (第六声 · 深度特稿)",
+      "groupName": "国内英文特稿",
+      "xmlUrl": "https://www.sixthtone.com/rss",
+      "ok": true,
+      "count": 15,
+      "elapsedMs": 1978,
+      "error": ""
+    },
+    {
+      "title": "Aeon Essays (深度哲学与人文长文)",
+      "groupName": "深度思想与心理",
+      "xmlUrl": "https://aeon.co/feed.rss",
+      "ok": true,
+      "count": 12,
+      "elapsedMs": 10157,
+      "error": ""
+    },
+    {
+      "title": "Big Think (认知科学与深度思想)",
+      "groupName": "深度思想与心理",
+      "xmlUrl": "https://bigthink.com/feed/",
+      "ok": true,
+      "count": 10,
+      "elapsedMs": 6706,
+      "error": ""
+    },
+    {
+      "title": "Derek Sivers (极简思想与反常识)",
+      "groupName": "深度思想与心理",
+      "xmlUrl": "https://sive.rs/articles.xml",
+      "ok": true,
+      "count": 10,
+      "elapsedMs": 1447,
+      "error": ""
+    },
+    {
+      "title": "Experimental History (反常识心理学)",
+      "groupName": "深度思想与心理",
+      "xmlUrl": "https://www.experimental-history.com/feed",
+      "ok": true,
+      "count": 10,
+      "elapsedMs": 2537,
+      "error": ""
+    },
+    {
+      "title": "Psyche (心理与心智指南)",
+      "groupName": "深度思想与心理",
+      "xmlUrl": "https://psyche.co/feed",
+      "ok": true,
+      "count": 12,
+      "elapsedMs": 11637,
+      "error": ""
+    },
+    {
+      "title": "The Marginalian (文学与人生意义)",
+      "groupName": "深度思想与心理",
+      "xmlUrl": "https://www.themarginalian.org/feed/",
+      "ok": true,
+      "count": 10,
+      "elapsedMs": 1936,
+      "error": ""
+    }
+  ]
+}

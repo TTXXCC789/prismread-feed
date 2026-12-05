@@ -1,0 +1,74 @@
+name: Update Curated Feed
+
+on:
+  schedule:
+    # 每 6 小时自动抓取并更新文章 JSON
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout prismread-feed
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip beautifulsoup4 lxml
+
+      - name: Fetch and build curated_articles.json
+        run: |
+          python3 scripts/sync_curated_relay.py --sources scripts/relay_sources.json --out-dir .
+          python3 - << 'PYEOF'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("curated_articles.json").read_text(encoding="utf-8"))
+          count = len(data.get("articles") or [])
+          print(f"Verified curated_articles.json count = {count}")
+          if count < 10:
+              raise SystemExit(f"Too few articles fetched ({count}), aborting commit.")
+          PYEOF
+
+      - name: Commit and push updated JSON feed
+        run: |
+          git config user.name "PrismRead Relay Bot"
+          git config user.email "relay-bot@prismread.app"
+          git add curated_articles.json manifest.json index.html
+          if git diff --cached --quiet; then
+            echo "No changes to feed files."
+          else
+            git commit -m "chore(relay): auto-sync curated articles"
+            git push origin main
+          fi
+
+      - name: Optional Aliyun OSS mirror
+        if: ${{ secrets.OSS_BUCKET != '' && secrets.OSS_ENDPOINT != '' && secrets.OSS_ACCESS_KEY_ID != '' && secrets.OSS_ACCESS_KEY_SECRET != '' }}
+        env:
+          OSS_BUCKET: ${{ secrets.OSS_BUCKET }}
+          OSS_ENDPOINT: ${{ secrets.OSS_ENDPOINT }}
+          OSS_ACCESS_KEY_ID: ${{ secrets.OSS_ACCESS_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
+          OSS_PREFIX: ${{ secrets.OSS_PREFIX }}
+        run: |
+          python -m pip install oss2
+          python3 - << 'PYEOF'
+          import os, oss2
+          auth = oss2.Auth(os.environ["OSS_ACCESS_KEY_ID"], os.environ["OSS_ACCESS_KEY_SECRET"])
+          bucket = oss2.Bucket(auth, os.environ["OSS_ENDPOINT"], os.environ["OSS_BUCKET"])
+          prefix = os.environ.get("OSS_PREFIX", "").strip("/")
+          for fname, ctype in (
+              ("curated_articles.json", "application/json; charset=utf-8"),
+              ("manifest.json", "application/json; charset=utf-8"),
+              ("index.html", "text/html; charset=utf-8"),
+          ):
+              key = f"{prefix}/{fname}" if prefix else fname
+              bucket.put_object_from_file(key, fname, headers={"Content-Type": ctype, "Cache-Control": "public, max-age=600"})
+          PYEOF
