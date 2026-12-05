@@ -1,184 +1,272 @@
 {
   "version": 1,
-  "feedTitle": "晶读外刊中转站 (HBR/Aeon/顶刊国内直连)",
-  "groupName": "晶读中转 · 海外顶刊",
-  "maxTotalArticles": 260,
+  "feedTitle": "PrismRead 文章中转",
+  "groupName": "文章中转",
+  "maxTotalArticles": 360,
   "sources": [
     {
-      "title": "HBR IdeaCast (哈佛商业评论旗舰播客)",
-      "groupName": "HBR 音文精听",
+      "title": "HBR IdeaCast",
+      "groupName": "播客",
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/ideacast",
       "htmlUrl": "https://hbr.org/podcast/ideacast",
-      "maxItems": 30,
+      "maxItems": 25,
       "fetchFullText": false
     },
     {
-      "title": "HBR Cold Call (哈佛商学院真实案例课)",
-      "groupName": "HBR 音文精听",
+      "title": "HBR Cold Call",
+      "groupName": "播客",
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/cold-call",
       "htmlUrl": "https://hbr.org/podcasts/cold-call",
-      "maxItems": 18,
+      "maxItems": 15,
       "fetchFullText": false
     },
     {
-      "title": "HBR On Leadership (领导力与组织管理)",
-      "groupName": "HBR 音文精听",
+      "title": "HBR On Leadership",
+      "groupName": "播客",
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/on-leadership",
       "htmlUrl": "https://hbr.org/podcasts/hbr-on-leadership",
-      "maxItems": 18,
+      "maxItems": 15,
       "fetchFullText": false
     },
     {
-      "title": "HBR On Strategy (商业战略与竞争案例)",
-      "groupName": "HBR 音文精听",
+      "title": "HBR On Strategy",
+      "groupName": "播客",
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/on-strategy",
       "htmlUrl": "https://hbr.org/podcasts/hbr-on-strategy",
-      "maxItems": 18,
+      "maxItems": 15,
       "fetchFullText": false
     },
     {
-      "title": "HBR Women at Work (职场博弈与沟通)",
-      "groupName": "HBR 音文精听",
+      "title": "HBR Women at Work",
+      "groupName": "播客",
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/women-at-work",
       "htmlUrl": "https://hbr.org/podcasts/women-at-work",
       "maxItems": 15,
       "fetchFullText": false
     },
     {
-      "title": "Aeon Essays (深度哲学与人文长文)",
-      "groupName": "深度思想与心理",
-      "xmlUrl": "https://aeon.co/feed.rss",
-      "htmlUrl": "https://aeon.co/essays",
-      "maxItems": 12,
-      "fetchFullText": true
+      "title": "Think Fast, Talk Smart",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.transistor.fm/think-fast-talk-smart-communication-techniques",
+      "htmlUrl": "https://www.fastersmarter.io/",
+      "maxItems": 10,
+      "fetchFullText": false
     },
     {
-      "title": "Psyche (心理与心智指南)",
-      "groupName": "深度思想与心理",
-      "xmlUrl": "https://psyche.co/feed",
-      "htmlUrl": "https://psyche.co/",
-      "maxItems": 12,
-      "fetchFullText": true
+      "title": "The Knowledge Project",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.megaphone.fm/FSMI7575968096",
+      "htmlUrl": "https://fs.blog/knowledge-project-podcast/",
+      "maxItems": 10,
+      "fetchFullText": false
     },
     {
-      "title": "Experimental History (反常识心理学)",
-      "groupName": "深度思想与心理",
+      "title": "Acquired",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.transistor.fm/acquired",
+      "htmlUrl": "https://www.acquired.fm/",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "Dwarkesh Podcast",
+      "groupName": "播客",
+      "xmlUrl": "https://www.dwarkesh.com/feed",
+      "htmlUrl": "https://www.dwarkesh.com/",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "Experimental History",
+      "groupName": "心理",
       "xmlUrl": "https://www.experimental-history.com/feed",
       "htmlUrl": "https://www.experimental-history.com/",
       "maxItems": 10,
       "fetchFullText": false
     },
     {
-      "title": "Big Think (认知科学与深度思想)",
-      "groupName": "深度思想与心理",
-      "xmlUrl": "https://bigthink.com/feed/",
-      "htmlUrl": "https://bigthink.com/",
-      "maxItems": 12,
+      "title": "Psyche",
+      "groupName": "心理",
+      "xmlUrl": "https://psyche.co/feed",
+      "htmlUrl": "https://psyche.co/",
+      "maxItems": 10,
       "fetchFullText": true
     },
     {
-      "title": "The Marginalian (文学与人生意义)",
-      "groupName": "深度思想与心理",
-      "xmlUrl": "https://www.themarginalian.org/feed/",
-      "htmlUrl": "https://www.themarginalian.org/",
+      "title": "PsyBlog",
+      "groupName": "心理",
+      "xmlUrl": "https://www.spring.org.uk/feed",
+      "htmlUrl": "https://www.spring.org.uk/",
       "maxItems": 10,
-      "fetchFullText": false
+      "fetchFullText": true
     },
     {
-      "title": "Derek Sivers (极简思想与反常识)",
-      "groupName": "深度思想与心理",
-      "xmlUrl": "https://sive.rs/articles.xml",
-      "htmlUrl": "https://sive.rs/blog",
+      "title": "Neuroscience News",
+      "groupName": "心理",
+      "xmlUrl": "https://neurosciencenews.com/feed/",
+      "htmlUrl": "https://neurosciencenews.com/",
       "maxItems": 10,
-      "fetchFullText": false
+      "fetchFullText": true
+    },
+    {
+      "title": "Big Think",
+      "groupName": "心理",
+      "xmlUrl": "https://bigthink.com/feed/",
+      "htmlUrl": "https://bigthink.com/",
+      "maxItems": 10,
+      "fetchFullText": true
     },
     {
       "title": "MIT Sloan Management Review",
-      "groupName": "商业管理与财商",
+      "groupName": "商业",
       "xmlUrl": "https://sloanreview.mit.edu/feed/",
       "htmlUrl": "https://sloanreview.mit.edu/",
-      "maxItems": 12,
+      "maxItems": 10,
       "fetchFullText": true
     },
     {
-      "title": "A Wealth of Common Sense (财商与投资)",
-      "groupName": "商业管理与财商",
-      "xmlUrl": "https://awealthofcommonsense.com/feed/",
-      "htmlUrl": "https://awealthofcommonsense.com/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "Modern MBA (商业案例拆解)",
-      "groupName": "商业管理与财商",
+      "title": "Modern MBA",
+      "groupName": "商业",
       "xmlUrl": "https://modern-mba.com/feed.xml",
       "htmlUrl": "https://modern-mba.com/",
       "maxItems": 10,
       "fetchFullText": false
     },
     {
-      "title": "LSE Business Review (伦敦政经商业洞察)",
-      "groupName": "商业管理与财商",
+      "title": "A Wealth of Common Sense",
+      "groupName": "商业",
+      "xmlUrl": "https://awealthofcommonsense.com/feed/",
+      "htmlUrl": "https://awealthofcommonsense.com/",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "QualityInspection.org",
+      "groupName": "商业",
+      "xmlUrl": "https://qualityinspection.org/feed/",
+      "htmlUrl": "https://qualityinspection.org/",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "Noahpinion",
+      "groupName": "商业",
+      "xmlUrl": "https://www.noahpinion.blog/feed",
+      "htmlUrl": "https://www.noahpinion.blog/",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "The Marginalian",
+      "groupName": "人文",
+      "xmlUrl": "https://www.themarginalian.org/feed/",
+      "htmlUrl": "https://www.themarginalian.org/",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "Aeon Essays",
+      "groupName": "人文",
+      "xmlUrl": "https://aeon.co/feed.rss",
+      "htmlUrl": "https://aeon.co/essays",
+      "maxItems": 10,
+      "fetchFullText": true
+    },
+    {
+      "title": "Derek Sivers",
+      "groupName": "人文",
+      "xmlUrl": "https://sive.rs/articles.xml",
+      "htmlUrl": "https://sive.rs/blog",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "Noema Magazine",
+      "groupName": "社会",
+      "xmlUrl": "https://www.noemamag.com/feed/",
+      "htmlUrl": "https://www.noemamag.com/",
+      "maxItems": 10,
+      "fetchFullText": true
+    },
+    {
+      "title": "The Conversation - Sociology",
+      "groupName": "社会",
+      "xmlUrl": "https://theconversation.com/global/topics/sociology-349/articles.atom",
+      "htmlUrl": "https://theconversation.com/global/topics/sociology-349",
+      "maxItems": 10,
+      "fetchFullText": true
+    },
+    {
+      "title": "LSE Business Review",
+      "groupName": "社会",
       "xmlUrl": "https://blogs.lse.ac.uk/businessreview/feed/",
       "htmlUrl": "https://blogs.lse.ac.uk/businessreview/",
       "maxItems": 10,
       "fetchFullText": false
     },
     {
-      "title": "Quanta Magazine (前沿科学、数学与 AI)",
-      "groupName": "前沿科技与科学",
+      "title": "Dan Koe",
+      "groupName": "社会",
+      "xmlUrl": "https://letters.thedankoe.com/feed",
+      "htmlUrl": "https://thedankoe.com/",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "Nathan Barry",
+      "groupName": "社会",
+      "xmlUrl": "https://nathanbarry.com/feed/",
+      "htmlUrl": "https://nathanbarry.com/",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "First 1000",
+      "groupName": "社会",
+      "xmlUrl": "https://read.first1000.co/feed",
+      "htmlUrl": "https://read.first1000.co/",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "99% Invisible",
+      "groupName": "科技",
+      "xmlUrl": "https://feeds.simplecast.com/BqbsxVfO",
+      "htmlUrl": "https://99percentinvisible.org/",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "Quanta Magazine",
+      "groupName": "科技",
       "xmlUrl": "https://www.quantamagazine.org/feed/",
       "htmlUrl": "https://www.quantamagazine.org/",
-      "maxItems": 12,
-      "fetchFullText": true
-    },
-    {
-      "title": "MIT News (麻省理工前沿科技)",
-      "groupName": "前沿科技与科学",
-      "xmlUrl": "https://news.mit.edu/rss/feed",
-      "htmlUrl": "https://news.mit.edu/",
-      "maxItems": 12,
-      "fetchFullText": true
-    },
-    {
-      "title": "ScienceDaily (每日科学前沿)",
-      "groupName": "前沿科技与科学",
-      "xmlUrl": "https://www.sciencedaily.com/rss/top.xml",
-      "htmlUrl": "https://www.sciencedaily.com/",
-      "maxItems": 12,
-      "fetchFullText": true
-    },
-    {
-      "title": "Apple Newsroom (苹果官方英文新闻)",
-      "groupName": "前沿科技与科学",
-      "xmlUrl": "https://www.apple.com/newsroom/rss-feed.rss",
-      "htmlUrl": "https://www.apple.com/newsroom/",
       "maxItems": 10,
       "fetchFullText": true
     },
     {
-      "title": "Microsoft Research (微软研究院英文博客)",
-      "groupName": "前沿科技与科学",
-      "xmlUrl": "https://www.microsoft.com/en-us/research/feed/",
-      "htmlUrl": "https://www.microsoft.com/en-us/research/blog/",
+      "title": "Nautilus",
+      "groupName": "科技",
+      "xmlUrl": "https://nautil.us/feed/",
+      "htmlUrl": "https://nautil.us/",
       "maxItems": 10,
       "fetchFullText": true
     },
     {
-      "title": "Harvard Gazette (哈佛大学校报深度报道)",
-      "groupName": "前沿科技与科学",
-      "xmlUrl": "https://news.harvard.edu/gazette/feed/",
-      "htmlUrl": "https://news.harvard.edu/gazette/",
-      "maxItems": 12,
-      "fetchFullText": true
+      "title": "Asterisk Magazine",
+      "groupName": "科技",
+      "xmlUrl": "https://asteriskmag.com/feed",
+      "htmlUrl": "https://asteriskmag.com/",
+      "maxItems": 10,
+      "fetchFullText": false
     },
     {
-      "title": "Sixth Tone (第六声 · 深度特稿)",
-      "groupName": "国内英文特稿",
-      "xmlUrl": "https://www.sixthtone.com/rss",
-      "htmlUrl": "https://www.sixthtone.com/",
-      "maxItems": 15,
-      "fetchFullText": true
+      "title": "Construction Physics",
+      "groupName": "科技",
+      "xmlUrl": "https://www.construction-physics.com/feed",
+      "htmlUrl": "https://www.construction-physics.com/",
+      "maxItems": 10,
+      "fetchFullText": false
     }
   ]
 }

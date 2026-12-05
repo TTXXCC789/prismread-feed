@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 PrismRead 文章中转抓取、正文清洗与全文补全脚本
-将海外/国内 RSS 与 Atom 源抓回并生成与 PrismRead 客户端完全同构的 curated_articles.json，
-供 GitHub Actions / Gitee / 阿里云 OSS / 腾讯云 COS 向国内用户高速代发。
+将 RSS 与 Atom 源抓回并生成与 PrismRead 客户端同构的 curated_articles.json，
+供自动化工作流中转分发。
 """
 
 from __future__ import annotations
@@ -469,6 +469,7 @@ def parse_feed_items(source: dict[str, Any], xml_text: str) -> list[dict[str, An
         parsed_articles.append(
             {
                 "guid": guid,
+                "feedXmlUrl": source["xmlUrl"],
                 "feedTitle": feed_title,
                 "groupName": group_name,
                 "title": title,
@@ -549,7 +550,7 @@ def build_status_html(manifest: dict[str, Any]) -> str:
 </style>
 </head>
 <body>
-  <h1>PrismRead 外刊中转站（国内直连）</h1>
+  <h1>PrismRead 文章中转</h1>
   <div class="meta">更新时间：{html.escape(manifest['updatedAt'])} · 成功源 {manifest['succeededSources']}/{manifest['totalSources']} · 总文章数 {manifest['totalArticles']} · <a href="curated_articles.json">curated_articles.json</a></div>
   <table>
     <thead><tr><th>分组</th><th>来源</th><th>文章数</th><th>耗时</th><th>状态</th></tr></thead>
@@ -603,8 +604,8 @@ def main() -> int:
     payload = {
         "version": cfg.get("version", 1),
         "updatedAt": now_str,
-        "feedTitle": cfg.get("feedTitle", "晶读外刊中转站 (HBR/Aeon/顶刊国内直连)"),
-        "groupName": cfg.get("groupName", "晶读中转 · 海外顶刊"),
+        "feedTitle": cfg.get("feedTitle", "PrismRead 文章中转"),
+        "groupName": cfg.get("groupName", "文章中转"),
         "totalArticles": len(deduped),
         "groups": list(group_counts.keys()),
         "articles": deduped,
