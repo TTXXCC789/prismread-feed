@@ -59,7 +59,6 @@ jobs:
           fi
 
       - name: Sync feed and books to Aliyun OSS
-        if: ${{ secrets.OSS_BUCKET != '' && secrets.OSS_ENDPOINT != '' && secrets.OSS_ACCESS_KEY_ID != '' && secrets.OSS_ACCESS_KEY_SECRET != '' }}
         env:
           OSS_BUCKET: ${{ secrets.OSS_BUCKET }}
           OSS_ENDPOINT: ${{ secrets.OSS_ENDPOINT }}
@@ -68,11 +67,14 @@ jobs:
           OSS_PREFIX: ${{ secrets.OSS_PREFIX }}
           OSS_PUBLIC_BASE_URL: ${{ secrets.OSS_PUBLIC_BASE_URL }}
         run: |
+          if [ -z "$OSS_BUCKET" ] || [ -z "$OSS_ENDPOINT" ] || [ -z "$OSS_ACCESS_KEY_ID" ] || [ -z "$OSS_ACCESS_KEY_SECRET" ]; then
+            echo "Skip Aliyun OSS mirror (OSS secrets not configured)."
+            exit 0
+          fi
           python -m pip install oss2
           python3 scripts/sync_cloud_mirror.py --provider oss
 
       - name: Sync feed and books to Tencent COS
-        if: ${{ secrets.COS_BUCKET != '' && secrets.COS_REGION != '' && secrets.COS_SECRET_ID != '' && secrets.COS_SECRET_KEY != '' }}
         env:
           COS_BUCKET: ${{ secrets.COS_BUCKET }}
           COS_REGION: ${{ secrets.COS_REGION }}
@@ -81,5 +83,9 @@ jobs:
           COS_PREFIX: ${{ secrets.COS_PREFIX }}
           COS_PUBLIC_BASE_URL: ${{ secrets.COS_PUBLIC_BASE_URL }}
         run: |
+          if [ -z "$COS_BUCKET" ] || [ -z "$COS_REGION" ] || [ -z "$COS_SECRET_ID" ] || [ -z "$COS_SECRET_KEY" ]; then
+            echo "Skip Tencent COS mirror (COS secrets not configured)."
+            exit 0
+          fi
           python -m pip install cos-python-sdk-v5
           python3 scripts/sync_cloud_mirror.py --provider cos
