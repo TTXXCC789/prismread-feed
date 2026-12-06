@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -143,7 +144,7 @@ def sync_to_oss(repo_root: Path, dry_run: bool) -> None:
         import oss2  # type: ignore
 
         auth = oss2.Auth(key_id, key_secret)
-        bucket = oss2.Bucket(auth, cfg["endpoint"], cfg["bucket"])
+        bucket = oss2.Bucket(auth, cfg["endpoint"], cfg["bucket"], connect_timeout=120)
         oss_no_such_key = oss2.exceptions.NoSuchKey
 
     uploaded = 0
@@ -208,7 +209,7 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
             raise SystemExit("COS_SECRET_ID and COS_SECRET_KEY are required.")
         from qcloud_cos import CosConfig, CosS3Client, CosServiceError  # type: ignore
 
-        client = CosS3Client(CosConfig(Region=cfg["region"], SecretId=secret_id, SecretKey=secret_key))
+        client = CosS3Client(CosConfig(Region=cfg["region"], SecretId=secret_id, SecretKey=secret_key, Timeout=180))
         cos_service_error = CosServiceError
 
     uploaded = 0
@@ -243,14 +244,25 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
                 if cos_service_error and isinstance(exc, cos_service_error):
                     pass
 
-        client.put_object(
-            Bucket=cfg["bucket"],
-            Body=payload,
-            Key=object_key,
-            ContentType=ctype,
-            CacheControl=cache_ctrl,
-            Metadata={"sha256": sha256},
-        )
+        last_err = None
+        for attempt in range(1, 4):
+            try:
+                client.put_object(
+                    Bucket=cfg["bucket"],
+                    Body=payload,
+                    Key=object_key,
+                    ContentType=ctype,
+                    CacheControl=cache_ctrl,
+                    Metadata={"sha256": sha256},
+                )
+                last_err = None
+                break
+            except Exception as exc:
+                last_err = exc
+                print(f"WARN COS upload attempt {attempt}/3 failed for {object_key}: {exc}")
+                time.sleep(attempt * 3)
+        if last_err is not None:
+            raise last_err
         print(f"UPLOADED (COS): {object_key} ({len(payload)} bytes)")
         uploaded += 1
 
