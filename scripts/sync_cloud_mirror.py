@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import tempfile
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -209,7 +210,7 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
             raise SystemExit("COS_SECRET_ID and COS_SECRET_KEY are required.")
         from qcloud_cos import CosConfig, CosS3Client, CosServiceError  # type: ignore
 
-        client = CosS3Client(CosConfig(Region=cfg["region"], SecretId=secret_id, SecretKey=secret_key, Timeout=180))
+        client = CosS3Client(CosConfig(Region=cfg["region"], SecretId=secret_id, SecretKey=secret_key, Timeout=60))
         cos_service_error = CosServiceError
 
     uploaded = 0
@@ -247,14 +248,33 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
         last_err = None
         for attempt in range(1, 4):
             try:
-                client.put_object(
-                    Bucket=cfg["bucket"],
-                    Body=payload,
-                    Key=object_key,
-                    ContentType=ctype,
-                    CacheControl=cache_ctrl,
-                    Metadata={"sha256": sha256},
-                )
+                if len(payload) > 1_000_000:
+                    with tempfile.NamedTemporaryFile(delete=False) as tf:
+                        tf.write(payload)
+                        tmp_path = tf.name
+                    try:
+                        client.upload_file(
+                            Bucket=cfg["bucket"],
+                            Key=object_key,
+                            LocalFilePath=tmp_path,
+                            PartSize=1,
+                            MAXThread=3,
+                            ContentType=ctype,
+                            CacheControl=cache_ctrl,
+                            Metadata={"sha256": sha256},
+                        )
+                    finally:
+                        if os.path.exists(tmp_path):
+                            os.unlink(tmp_path)
+                else:
+                    client.put_object(
+                        Bucket=cfg["bucket"],
+                        Body=payload,
+                        Key=object_key,
+                        ContentType=ctype,
+                        CacheControl=cache_ctrl,
+                        Metadata={"sha256": sha256},
+                    )
                 last_err = None
                 break
             except Exception as exc:
