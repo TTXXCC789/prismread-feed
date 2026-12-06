@@ -79,6 +79,7 @@ def resolve_cos_config() -> Dict[str, str]:
     region = os.environ.get("COS_REGION", "").strip()
     prefix = os.environ.get("COS_PREFIX", "").strip("/")
     public_override = os.environ.get("COS_PUBLIC_BASE_URL", "").strip().rstrip("/")
+    upload_endpoint = os.environ.get("COS_UPLOAD_ENDPOINT", "").strip()
     if not bucket or not region:
         raise SystemExit("COS_BUCKET and COS_REGION are required.")
     if public_override:
@@ -92,6 +93,7 @@ def resolve_cos_config() -> Dict[str, str]:
         "region": region,
         "prefix": prefix,
         "public_base": public_base,
+        "upload_endpoint": upload_endpoint,
     }
 
 
@@ -219,7 +221,10 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
             raise SystemExit("COS_SECRET_ID and COS_SECRET_KEY are required.")
         from qcloud_cos import CosConfig, CosS3Client, CosServiceError  # type: ignore
 
-        client = CosS3Client(CosConfig(Region=cfg["region"], SecretId=secret_id, SecretKey=secret_key, Timeout=60))
+        cos_cfg_kwargs = {"Region": cfg["region"], "SecretId": secret_id, "SecretKey": secret_key, "Timeout": 30}
+        if cfg.get("upload_endpoint"):
+            cos_cfg_kwargs["Endpoint"] = cfg["upload_endpoint"]
+        client = CosS3Client(CosConfig(**cos_cfg_kwargs))
         cos_service_error = CosServiceError
 
     uploaded = 0
@@ -264,7 +269,7 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
             extra_cos_kwargs["ContentEncoding"] = content_encoding
 
         last_err = None
-        for attempt in range(1, 4):
+        for attempt in range(1, 3):
             try:
                 if len(payload) > 1_000_000:
                     with tempfile.NamedTemporaryFile(delete=False) as tf:
@@ -293,7 +298,7 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
                 break
             except Exception as exc:
                 last_err = exc
-                print(f"WARN COS upload attempt {attempt}/3 failed for {object_key}: {exc}")
+                print(f"WARN COS upload attempt {attempt}/2 failed for {object_key}: {exc}")
                 time.sleep(attempt * 3)
         if last_err is not None:
             raise last_err
