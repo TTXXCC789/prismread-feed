@@ -202,6 +202,7 @@ def sanitize_html_fragment(raw_html: str, base_url: str) -> tuple[str, str]:
             continue
 
         img["src"] = resolved
+        img["loading"] = "lazy"
         for lazy_attr in ("data-src", "data-original", "data-lazy-src", "data-actualsrc", "srcset", "data-srcset"):
             if lazy_attr in img.attrs:
                 del img.attrs[lazy_attr]
@@ -626,6 +627,28 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "curated_articles.json").write_text(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+
+    index_articles = []
+    for item in deduped:
+        entry = {k: v for k, v in item.items() if k != "contentHtml"}
+        entry["hasContent"] = bool((item.get("contentHtml") or "").strip())
+        entry["contentUrl"] = item.get("contentUrl", "")
+        entry["cosAudioUrl"] = item.get("cosAudioUrl", "")
+        index_articles.append(entry)
+
+    index_payload = {
+        "version": cfg.get("version", 1),
+        "updatedAt": now_str,
+        "feedTitle": cfg.get("feedTitle", "PrismRead 文章中转"),
+        "groupName": cfg.get("groupName", "文章中转"),
+        "totalArticles": len(index_articles),
+        "groups": list(group_counts.keys()),
+        "articles": index_articles,
+    }
+    (out_dir / "index.json").write_text(
+        json.dumps(index_payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
     (out_dir / "manifest.json").write_text(

@@ -9,6 +9,7 @@ on:
     paths:
       - 'books/**'
       - 'scripts/sync_cloud_mirror.py'
+      - 'scripts/sync_curated_relay.py'
       - '.github/workflows/update-feed.yml'
   workflow_dispatch:
 
@@ -18,7 +19,7 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - name: Checkout prismread-feed
         uses: actions/checkout@v4
@@ -28,11 +29,15 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install feed dependencies
-        if: ${{ github.event_name != 'push' }}
-        run: python -m pip install --upgrade pip beautifulsoup4 lxml
+      - name: Install system ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
 
-      - name: Fetch and build curated_articles.json
+      - name: Install feed dependencies
+        run: python -m pip install --upgrade pip beautifulsoup4 lxml Pillow requests
+
+      - name: Fetch and build curated_articles.json & index.json
         if: ${{ github.event_name != 'push' }}
         run: |
           python3 scripts/sync_curated_relay.py --sources scripts/relay_sources.json --out-dir .
@@ -40,10 +45,12 @@ jobs:
           import json
           from pathlib import Path
           data = json.loads(Path("curated_articles.json").read_text(encoding="utf-8"))
+          idx = json.loads(Path("index.json").read_text(encoding="utf-8"))
           count = len(data.get("articles") or [])
-          print(f"Verified curated_articles.json count = {count}")
-          if count < 10:
-              raise SystemExit(f"Too few articles fetched ({count}), aborting commit.")
+          idx_count = len(idx.get("articles") or [])
+          print(f"Verified curated_articles.json={count}, index.json={idx_count}")
+          if count < 10 or idx_count < 10:
+              raise SystemExit(f"Too few articles fetched ({count}/{idx_count}), aborting commit.")
           PYEOF
 
       - name: Commit and push updated JSON feed
@@ -51,7 +58,7 @@ jobs:
         run: |
           git config user.name "PrismRead Relay Bot"
           git config user.email "relay-bot@prismread.app"
-          git add curated_articles.json manifest.json index.html
+          git add index.json curated_articles.json manifest.json index.html
           if git diff --cached --quiet; then
             echo "No changes to feed files."
           else
@@ -75,8 +82,8 @@ jobs:
           python -m pip install oss2
           python3 scripts/sync_cloud_mirror.py --provider oss
 
-      - name: Sync feed and books to Tencent COS
-        timeout-minutes: 3
+      - name: Sync feed, media, audio and books to Tencent COS
+        timeout-minutes: 10
         env:
           COS_BUCKET: ${{ secrets.COS_BUCKET }}
           COS_REGION: ${{ secrets.COS_REGION }}

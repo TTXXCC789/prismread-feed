@@ -1,21 +1,46 @@
 #!/usr/bin/env python3
-"""Sync PrismRead feed JSON files and books/ EPUB assets to Aliyun OSS or Tencent COS."""
+"""Sync PrismRead feed JSON files, lightweight index, WebP media, HBR M4A audio, and books/ EPUBs to OSS/COS."""
 
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import gzip
 import hashlib
+import io
 import json
 import os
+import shutil
+import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
+from urllib.request import Request, urlopen
 
 
-FEED_ROOT_FILES = ("curated_articles.json", "manifest.json", "index.html")
-GZIP_FILES = {"curated_articles.json"}
+FEED_ROOT_FILES = ("index.json", "curated_articles.json", "manifest.json", "index.html")
+GZIP_FILES = {"index.json", "curated_articles.json"}
+DEFAULT_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+
+def configure_cos_no_proxy() -> None:
+    """Bypass local HTTP proxies for Tencent COS endpoints while preserving proxy for overseas fetches."""
+    bypass_hosts = [
+        "*.myqcloud.com",
+        "myqcloud.com",
+        "cos.ap-shanghai.myqcloud.com",
+        "cos.accelerate.myqcloud.com",
+    ]
+    for key in ("NO_PROXY", "no_proxy"):
+        existing = [x.strip() for x in os.environ.get(key, "").split(",") if x.strip()]
+        for host in bypass_hosts:
+            if host not in existing:
+                existing.append(host)
+        os.environ[key] = ",".join(existing)
 
 
 def content_headers(rel_path: str) -> Tuple[str, str]:
@@ -33,7 +58,13 @@ def content_headers(rel_path: str) -> Tuple[str, str]:
     if low.endswith(".gif"):
         return "image/gif", "public, max-age=86400"
     if low.endswith(".webp"):
-        return "image/webp", "public, max-age=86400"
+        return "image/webp", "public, max-age=2592000"
+    if low.endswith(".m4a"):
+        return "audio/mp4", "public, max-age=1209600"
+    if low.endswith(".mp3"):
+        return "audio/mpeg", "public, max-age=1209600"
+    if low.endswith(".aac"):
+        return "audio/aac", "public, max-age=1209600"
     return "application/octet-stream", "public, max-age=3600"
 
 
@@ -74,9 +105,9 @@ def resolve_oss_config() -> Dict[str, str]:
     }
 
 
-def resolve_cos_config() -> Dict[str, str]:
-    bucket = os.environ.get("COS_BUCKET", "").strip()
-    region = os.environ.get("COS_REGION", "").strip()
+def resolve_cos_config(dry_run: bool = False) -> Dict[str, str]:
+    bucket = os.environ.get("COS_BUCKET", "").strip() or ("dryrun-bucket" if dry_run else "")
+    region = os.environ.get("COS_REGION", "").strip() or ("ap-shanghai" if dry_run else "")
     prefix = os.environ.get("COS_PREFIX", "").strip("/")
     public_override = os.environ.get("COS_PUBLIC_BASE_URL", "").strip().rstrip("/")
     upload_endpoint = os.environ.get("COS_UPLOAD_ENDPOINT", "").strip()
@@ -206,42 +237,667 @@ def sync_to_oss(repo_root: Path, dry_run: bool) -> None:
     print(f"Books Catalog URL: {public_base}/books/catalog.json")
 
 
+def cos_object_key(prefix: str, rel_path: str) -> str:
+    clean = rel_path.lstrip("/")
+    return f"{prefix}/{clean}" if prefix else clean
+
+
+def list_existing_keys(client: Any, bucket: str, list_prefix: str) -> Set[str]:
+    """List all existing keys under list_prefix in O(N/1000) API calls."""
+    existing: Set[str] = set()
+    marker = ""
+    while True:
+        kwargs: Dict[str, Any] = {"Bucket": bucket, "Prefix": list_prefix, "MaxKeys": 1000}
+        if marker:
+            kwargs["Marker"] = marker
+        resp = client.list_objects(**kwargs)
+        for item in resp.get("Contents") or []:
+            key = item.get("Key")
+            if key:
+                existing.add(key)
+        is_truncated = str(resp.get("IsTruncated", "false")).lower() == "true"
+        if not is_truncated:
+            break
+        next_marker = resp.get("NextMarker") or ((resp.get("Contents") or [{}])[-1].get("Key"))
+        if not next_marker or next_marker == marker:
+            break
+        marker = next_marker
+    return existing
+
+
+def ensure_cos_lifecycle(client: Any, bucket: str, prefix: str) -> None:
+    """Idempotently register lifecycle expiration rules for articles/ and media/ prefixes."""
+    desired_rules = [
+        {
+            "ID": "prismread-articles-30d",
+            "Filter": {"Prefix": cos_object_key(prefix, "articles/")},
+            "Status": "Enabled",
+            "Expiration": {"Days": 30},
+        },
+        {
+            "ID": "prismread-covers-30d",
+            "Filter": {"Prefix": cos_object_key(prefix, "media/covers/")},
+            "Status": "Enabled",
+            "Expiration": {"Days": 30},
+        },
+        {
+            "ID": "prismread-body-img-30d",
+            "Filter": {"Prefix": cos_object_key(prefix, "media/img/")},
+            "Status": "Enabled",
+            "Expiration": {"Days": 30},
+        },
+        {
+            "ID": "prismread-audio-14d",
+            "Filter": {"Prefix": cos_object_key(prefix, "media/audio/")},
+            "Status": "Enabled",
+            "Expiration": {"Days": 14},
+        },
+    ]
+    desired_ids = {r["ID"] for r in desired_rules}
+    existing_rules: List[Dict[str, Any]] = []
+    try:
+        current = client.get_bucket_lifecycle(Bucket=bucket)
+        raw_rules = current.get("Rule") or []
+        if isinstance(raw_rules, dict):
+            raw_rules = [raw_rules]
+        existing_rules = list(raw_rules)
+    except Exception as exc:
+        msg = str(exc)
+        if "NoSuchLifecycle" not in msg and "404" not in msg:
+            print(f"WARN get_bucket_lifecycle: {exc}")
+
+    # Check if already identical
+    existing_by_id = {r.get("ID"): r for r in existing_rules if isinstance(r, dict)}
+    already_ok = True
+    for rule in desired_rules:
+        cur = existing_by_id.get(rule["ID"])
+        if not cur:
+            already_ok = False
+            break
+        cur_prefix = (cur.get("Filter") or {}).get("Prefix")
+        cur_days = str((cur.get("Expiration") or {}).get("Days", ""))
+        cur_status = cur.get("Status")
+        if cur_prefix != rule["Filter"]["Prefix"] or cur_days != str(rule["Expiration"]["Days"]) or cur_status != "Enabled":
+            already_ok = False
+            break
+    if already_ok:
+        print("COS Lifecycle rules already configured.")
+        return
+
+    merged = [r for r in existing_rules if isinstance(r, dict) and r.get("ID") not in desired_ids]
+    merged.extend(desired_rules)
+    try:
+        client.put_bucket_lifecycle(Bucket=bucket, LifecycleConfiguration={"Rule": merged})
+        print(f"COS Lifecycle rules synced ({len(desired_rules)} PrismRead rules).")
+    except Exception as exc:
+        print(f"WARN put_bucket_lifecycle skipped: {exc}")
+
+
+def upload_bytes_cos(
+    client: Any,
+    bucket: str,
+    object_key: str,
+    payload: bytes,
+    ctype: str,
+    cache_ctrl: str,
+    content_encoding: Optional[str] = None,
+    sha256: Optional[str] = None,
+) -> None:
+    extra_cos_kwargs: Dict[str, Any] = {
+        "ContentType": ctype,
+        "CacheControl": cache_ctrl,
+    }
+    if sha256:
+        extra_cos_kwargs["Metadata"] = {"x-cos-meta-sha256": sha256}
+    if content_encoding:
+        extra_cos_kwargs["ContentEncoding"] = content_encoding
+
+    last_err: Optional[Exception] = None
+    for attempt in range(1, 3):
+        try:
+            if len(payload) > 1_000_000:
+                with tempfile.NamedTemporaryFile(delete=False) as tf:
+                    tf.write(payload)
+                    tmp_path = tf.name
+                try:
+                    client.upload_file(
+                        Bucket=bucket,
+                        Key=object_key,
+                        LocalFilePath=tmp_path,
+                        PartSize=2,
+                        MAXThread=3,
+                        **extra_cos_kwargs,
+                    )
+                finally:
+                    if os.path.exists(tmp_path):
+                        os.unlink(tmp_path)
+            else:
+                client.put_object(
+                    Bucket=bucket,
+                    Body=payload,
+                    Key=object_key,
+                    **extra_cos_kwargs,
+                )
+            return
+        except Exception as exc:
+            last_err = exc
+            print(f"WARN COS upload attempt {attempt}/2 failed for {object_key}: {exc}")
+            time.sleep(attempt * 2)
+    if last_err is not None:
+        raise last_err
+
+
+def download_url_bytes(url: str, max_bytes: int, timeout: int = 12) -> Optional[bytes]:
+    try:
+        import requests  # type: ignore
+
+        resp = requests.get(
+            url,
+            headers={"User-Agent": DEFAULT_UA, "Accept": "*/*"},
+            timeout=timeout,
+            stream=True,
+            allow_redirects=True,
+        )
+        if resp.status_code != 200:
+            return None
+        chunks: List[bytes] = []
+        total = 0
+        for chunk in resp.iter_content(chunk_size=32768):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > max_bytes:
+                return None
+            chunks.append(chunk)
+        return b"".join(chunks)
+    except ImportError:
+        try:
+            req = Request(url, headers={"User-Agent": DEFAULT_UA})
+            with urlopen(req, timeout=timeout) as r:
+                if getattr(r, "status", 200) != 200:
+                    return None
+                data = r.read(max_bytes + 1)
+                if len(data) > max_bytes:
+                    return None
+                return data
+        except Exception:
+            return None
+    except Exception:
+        return None
+
+
+def transcode_image_to_webp(raw_bytes: bytes, max_width: int, max_height: int, quality: int = 75) -> Optional[bytes]:
+    try:
+        from PIL import Image, ImageOps  # type: ignore
+    except ImportError:
+        return None
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            if img.width < 24 or img.height < 24:
+                return None
+            img = ImageOps.exif_transpose(img)
+            if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+                img = img.convert("RGBA")
+            elif img.mode != "RGB":
+                img = img.convert("RGB")
+            img.thumbnail((max_width, max_height), Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            img.save(out, format="WEBP", quality=quality, method=4)
+            data = out.getvalue()
+            return data if len(data) > 64 else None
+    except Exception:
+        return None
+
+
+def sync_media_images(
+    articles: List[Dict[str, Any]],
+    client: Any,
+    bucket: str,
+    prefix: str,
+    public_base: str,
+    existing_keys: Set[str],
+    dry_run: bool,
+) -> None:
+    """Transcode deduplicated cover & body images to WebP and rewrite URLs in-memory."""
+    cover_candidates: Dict[str, str] = {}  # orig_url -> rel_path
+    for art in articles:
+        u = (art.get("imageUrl") or "").strip()
+        if not u.startswith(("http://", "https://")) or u.startswith(public_base):
+            continue
+        if u not in cover_candidates:
+            h = hashlib.sha256(u.encode("utf-8")).hexdigest()[:16]
+            cover_candidates[u] = f"media/covers/{h}.webp"
+
+    body_candidates: Dict[str, str] = {}
+    parsed_soups: Dict[int, Any] = {}
+    bs_cls = None
+    try:
+        from bs4 import BeautifulSoup  # type: ignore
+
+        bs_cls = BeautifulSoup
+    except ImportError:
+        bs_cls = None
+
+    if bs_cls is not None:
+        for idx, art in enumerate(articles):
+            html = art.get("contentHtml") or ""
+            if not html or "<img" not in html.lower():
+                continue
+            try:
+                soup = bs_cls(html, "lxml")
+            except Exception:
+                soup = bs_cls(html, "html.parser")
+            imgs = soup.find_all("img")
+            if not imgs:
+                continue
+            picked = 0
+            for img in imgs:
+                img["loading"] = "lazy"
+                src = (img.get("src") or "").strip()
+                if not src.startswith(("http://", "https://")) or src.startswith(public_base):
+                    continue
+                if picked >= 4:
+                    continue
+                picked += 1
+                if src not in body_candidates and src not in cover_candidates:
+                    h = hashlib.sha256(src.encode("utf-8")).hexdigest()[:16]
+                    body_candidates[src] = f"media/img/{h}.webp"
+            parsed_soups[idx] = soup
+
+    all_image_jobs: List[Tuple[str, str, int, int]] = []
+    url_to_cos: Dict[str, str] = {}
+
+    for orig_url, rel_path in cover_candidates.items():
+        obj_key = cos_object_key(prefix, rel_path)
+        cos_url = f"{public_base}/{rel_path}"
+        if obj_key in existing_keys:
+            url_to_cos[orig_url] = cos_url
+        else:
+            all_image_jobs.append((orig_url, rel_path, 600, 600))
+
+    for orig_url, rel_path in body_candidates.items():
+        obj_key = cos_object_key(prefix, rel_path)
+        cos_url = f"{public_base}/{rel_path}"
+        if obj_key in existing_keys:
+            url_to_cos[orig_url] = cos_url
+        else:
+            all_image_jobs.append((orig_url, rel_path, 800, 1600))
+
+    if dry_run:
+        for orig_url, rel_path, mw, _ in all_image_jobs[:15]:
+            print(f"[DRY-RUN IMG] {mw}px WebP {orig_url[:70]} -> {rel_path}")
+        print(
+            f"[DRY-RUN IMG] covers={len(cover_candidates)}, bodyImgs={len(body_candidates)}, "
+            f"toProcess={len(all_image_jobs)}"
+        )
+        return
+
+    reused = (len(cover_candidates) + len(body_candidates)) - len(all_image_jobs)
+    uploaded_cnt = 0
+    failed_cnt = 0
+
+    def process_one(job: Tuple[str, str, int, int]) -> Tuple[str, Optional[str]]:
+        orig_url, rel_path, max_w, max_h = job
+        raw = download_url_bytes(orig_url, max_bytes=8 * 1024 * 1024, timeout=12)
+        if not raw:
+            return orig_url, None
+        webp_bytes = transcode_image_to_webp(raw, max_w, max_h, quality=75)
+        if not webp_bytes:
+            return orig_url, None
+        obj_key = cos_object_key(prefix, rel_path)
+        upload_bytes_cos(
+            client,
+            bucket,
+            obj_key,
+            webp_bytes,
+            "image/webp",
+            "public, max-age=2592000",
+        )
+        return orig_url, f"{public_base}/{rel_path}"
+
+    if all_image_jobs:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futs = [pool.submit(process_one, job) for job in all_image_jobs]
+            for fut in as_completed(futs):
+                try:
+                    orig_url, cos_url = fut.result()
+                    if cos_url:
+                        url_to_cos[orig_url] = cos_url
+                        uploaded_cnt += 1
+                    else:
+                        failed_cnt += 1
+                except Exception:
+                    failed_cnt += 1
+
+    print(f"Images [COS]: reused={reused}, uploaded={uploaded_cnt}, skipped/failed={failed_cnt}")
+
+    for art in articles:
+        orig = (art.get("imageUrl") or "").strip()
+        if orig in url_to_cos:
+            art["imageUrl"] = url_to_cos[orig]
+
+    for idx, soup in parsed_soups.items():
+        changed = False
+        for img in soup.find_all("img"):
+            if img.get("loading") != "lazy":
+                img["loading"] = "lazy"
+                changed = True
+            src = (img.get("src") or "").strip()
+            mapped = url_to_cos.get(src)
+            if mapped and mapped != src:
+                img["src"] = mapped
+                changed = True
+        if changed:
+            if soup.body is not None:
+                articles[idx]["contentHtml"] = soup.body.decode_contents()
+            else:
+                articles[idx]["contentHtml"] = str(soup)
+
+
+def select_hot_podcast_articles(articles: List[Dict[str, Any]], max_total: int = 12) -> List[Dict[str, Any]]:
+    """Pick hot HBR episodes: up to 4 HBR IdeaCast + up to 2 per other HBR podcast feed (capped at 12)."""
+    by_feed: Dict[str, List[Dict[str, Any]]] = {}
+    for art in articles:
+        if not art.get("isPodcast"):
+            continue
+        audio_url = (art.get("audioUrl") or "").strip()
+        if not audio_url.startswith(("http://", "https://")):
+            continue
+        feed_title = (art.get("feedTitle") or "").strip()
+        if "hbr" not in feed_title.lower():
+            continue
+        by_feed.setdefault(feed_title, []).append(art)
+
+    for feed_title, items in by_feed.items():
+        items.sort(key=lambda x: int(x.get("pubTimeMs") or 0), reverse=True)
+
+    selected: List[Dict[str, Any]] = []
+    seen_audio: Set[str] = set()
+
+    # Priority 1: HBR IdeaCast (up to 4)
+    for feed_title, items in sorted(by_feed.items()):
+        if "ideacast" not in feed_title.lower():
+            continue
+        for item in items[:4]:
+            au = item["audioUrl"].strip()
+            if au not in seen_audio and len(selected) < max_total:
+                seen_audio.add(au)
+                selected.append(item)
+
+    # Priority 2: Other HBR podcast feeds (up to 2 each)
+    for feed_title, items in sorted(by_feed.items()):
+        if "ideacast" in feed_title.lower():
+            continue
+        for item in items[:2]:
+            au = item["audioUrl"].strip()
+            if au not in seen_audio and len(selected) < max_total:
+                seen_audio.add(au)
+                selected.append(item)
+
+    return selected
+
+
+def sync_hot_podcast_audio(
+    articles: List[Dict[str, Any]],
+    client: Any,
+    bucket: str,
+    prefix: str,
+    public_base: str,
+    existing_keys: Set[str],
+    dry_run: bool,
+) -> None:
+    """Transcode hot HBR podcast MP3s to 64kbps mono M4A and upload to COS media/audio/."""
+    selected = select_hot_podcast_articles(articles, max_total=12)
+    if not selected:
+        print("Podcast Audio [COS]: no matching HBR episodes found.")
+        return
+
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if not ffmpeg_bin and not dry_run:
+        print("WARN Podcast Audio [COS]: ffmpeg not installed, skipping transcoding.")
+
+    audio_map: Dict[str, str] = {}
+    reused = 0
+    uploaded = 0
+    failed = 0
+
+    for item in selected:
+        audio_url = item["audioUrl"].strip()
+        sha16 = hashlib.sha256(audio_url.encode("utf-8")).hexdigest()[:16]
+        rel_path = f"media/audio/{sha16}.m4a"
+        obj_key = cos_object_key(prefix, rel_path)
+        cos_url = f"{public_base}/{rel_path}"
+
+        if obj_key in existing_keys:
+            audio_map[audio_url] = cos_url
+            reused += 1
+            continue
+
+        if dry_run:
+            print(f"[DRY-RUN AUDIO] {item.get('feedTitle')} | {item.get('title','')[:45]} -> {rel_path}")
+            continue
+
+        if not ffmpeg_bin:
+            continue
+
+        raw_bytes = download_url_bytes(audio_url, max_bytes=120 * 1024 * 1024, timeout=30)
+        if not raw_bytes or len(raw_bytes) < 16384:
+            failed += 1
+            print(f"WARN audio download failed/too small: {audio_url}")
+            continue
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            in_path = os.path.join(tmpdir, "input.audio")
+            out_path = os.path.join(tmpdir, "output.m4a")
+            Path(in_path).write_bytes(raw_bytes)
+            cmd = [
+                ffmpeg_bin,
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                in_path,
+                "-vn",
+                "-ac",
+                "1",
+                "-ar",
+                "44100",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "64k",
+                "-movflags",
+                "+faststart",
+                out_path,
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            if res.returncode != 0 or not os.path.isfile(out_path):
+                failed += 1
+                print(f"WARN ffmpeg failed for {audio_url}: {res.stderr.strip()[:200]}")
+                continue
+            m4a_bytes = Path(out_path).read_bytes()
+            if len(m4a_bytes) < 10240:
+                failed += 1
+                continue
+
+        upload_bytes_cos(
+            client,
+            bucket,
+            obj_key,
+            m4a_bytes,
+            "audio/mp4",
+            "public, max-age=1209600",
+        )
+        audio_map[audio_url] = cos_url
+        uploaded += 1
+        print(
+            f"UPLOADED AUDIO (COS): {obj_key} "
+            f"({len(m4a_bytes) // 1024} KB vs {len(raw_bytes) // 1024} KB raw)"
+        )
+
+    for art in articles:
+        au = (art.get("audioUrl") or "").strip()
+        if au in audio_map:
+            art["cosAudioUrl"] = audio_map[au]
+        elif "cosAudioUrl" not in art:
+            art["cosAudioUrl"] = ""
+
+    print(f"Podcast Audio [COS]: total_selected={len(selected)}, reused={reused}, uploaded={uploaded}, failed={failed}")
+
+
+def sync_article_html_blobs(
+    articles: List[Dict[str, Any]],
+    client: Any,
+    bucket: str,
+    prefix: str,
+    public_base: str,
+    existing_keys: Set[str],
+    dry_run: bool,
+) -> None:
+    """Upload gzipped per-article HTML to articles/<guid20>.html and set contentUrl/hasContent."""
+    jobs: List[Tuple[str, bytes]] = []
+    reused = 0
+    for art in articles:
+        html = (art.get("contentHtml") or "").strip()
+        if not html:
+            art["hasContent"] = False
+            art["contentUrl"] = ""
+            continue
+        guid_seed = (art.get("guid") or art.get("link") or art.get("title") or "").encode("utf-8")
+        guid20 = hashlib.sha256(guid_seed).hexdigest()[:20]
+        rel_path = f"articles/{guid20}.html"
+        obj_key = cos_object_key(prefix, rel_path)
+        art["hasContent"] = True
+        art["contentUrl"] = f"{public_base}/{rel_path}"
+        if obj_key in existing_keys:
+            reused += 1
+            continue
+        gz = gzip.compress(html.encode("utf-8"), compresslevel=6)
+        jobs.append((obj_key, gz))
+
+    if dry_run:
+        print(f"[DRY-RUN HTML] articles_with_html={sum(1 for a in articles if a.get('hasContent'))}, toUpload={len(jobs)}")
+        return
+
+    uploaded = 0
+
+    def upload_one(job: Tuple[str, bytes]) -> None:
+        obj_key, gz = job
+        upload_bytes_cos(
+            client,
+            bucket,
+            obj_key,
+            gz,
+            "text/html; charset=utf-8",
+            "public, max-age=86400",
+            content_encoding="gzip",
+        )
+
+    if jobs:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futs = [pool.submit(upload_one, job) for job in jobs]
+            for fut in as_completed(futs):
+                fut.result()
+                uploaded += 1
+
+    print(f"Article HTML [COS]: reused={reused}, uploaded={uploaded}")
+
+
 def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
-    cfg = resolve_cos_config()
+    configure_cos_no_proxy()
+    cfg = resolve_cos_config(dry_run=dry_run)
     prefix = cfg["prefix"]
     public_base = cfg["public_base"]
-    rel_paths = collect_sync_files(repo_root)
 
     client = None
-    cos_service_error = None
+    existing_keys: Set[str] = set()
     if not dry_run:
         secret_id = os.environ.get("COS_SECRET_ID", "").strip()
         secret_key = os.environ.get("COS_SECRET_KEY", "").strip()
         if not secret_id or not secret_key:
             raise SystemExit("COS_SECRET_ID and COS_SECRET_KEY are required.")
-        from qcloud_cos import CosConfig, CosS3Client, CosServiceError  # type: ignore
+        from qcloud_cos import CosConfig, CosS3Client  # type: ignore
 
-        cos_cfg_kwargs = {"Region": cfg["region"], "SecretId": secret_id, "SecretKey": secret_key, "Timeout": 30}
+        cos_cfg_kwargs: Dict[str, Any] = {
+            "Region": cfg["region"],
+            "SecretId": secret_id,
+            "SecretKey": secret_key,
+            "Timeout": 45,
+        }
         if cfg.get("upload_endpoint"):
             cos_cfg_kwargs["Endpoint"] = cfg["upload_endpoint"]
         client = CosS3Client(CosConfig(**cos_cfg_kwargs))
-        cos_service_error = CosServiceError
+        try:
+            import certifi  # type: ignore
+            ca_bundle = certifi.where()
+            if ca_bundle and os.path.exists(ca_bundle):
+                client._session.trust_env = False
+                client._session.verify = ca_bundle
+        except Exception:
+            pass
 
+        ensure_cos_lifecycle(client, cfg["bucket"], prefix)
+        media_prefix = cos_object_key(prefix, "media/")
+        articles_prefix = cos_object_key(prefix, "articles/")
+        existing_keys.update(list_existing_keys(client, cfg["bucket"], media_prefix))
+        existing_keys.update(list_existing_keys(client, cfg["bucket"], articles_prefix))
+        print(f"Existing COS cache objects under media/ & articles/: {len(existing_keys)}")
+
+    # 1. Process curated_articles.json in-memory to accelerate covers, body imgs, hot HBR audio, and per-article HTML
+    curated_path = repo_root / "curated_articles.json"
+    rewritten_curated_bytes: Optional[bytes] = None
+    rewritten_index_bytes: Optional[bytes] = None
+
+    if curated_path.is_file():
+        payload_obj = json.loads(curated_path.read_text(encoding="utf-8"))
+        articles = payload_obj.get("articles") or []
+        sync_media_images(articles, client, cfg["bucket"], prefix, public_base, existing_keys, dry_run)
+        sync_hot_podcast_audio(articles, client, cfg["bucket"], prefix, public_base, existing_keys, dry_run)
+        sync_article_html_blobs(articles, client, cfg["bucket"], prefix, public_base, existing_keys, dry_run)
+
+        rewritten_curated_bytes = json.dumps(payload_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+        index_articles = []
+        for item in articles:
+            entry = {k: v for k, v in item.items() if k != "contentHtml"}
+            entry["hasContent"] = bool(item.get("hasContent"))
+            entry["contentUrl"] = item.get("contentUrl", "")
+            entry["cosAudioUrl"] = item.get("cosAudioUrl", "")
+            index_articles.append(entry)
+        index_obj = {
+            "version": payload_obj.get("version", 1),
+            "updatedAt": payload_obj.get("updatedAt", ""),
+            "feedTitle": payload_obj.get("feedTitle", "PrismRead 文章中转"),
+            "groupName": payload_obj.get("groupName", "文章中转"),
+            "totalArticles": len(index_articles),
+            "groups": payload_obj.get("groups") or [],
+            "articles": index_articles,
+        }
+        rewritten_index_bytes = json.dumps(index_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+    # 2. Upload root files and books/
+    rel_paths = collect_sync_files(repo_root)
     uploaded = 0
     skipped = 0
+
     for rel_path in rel_paths:
-        object_key = f"{prefix}/{rel_path}" if prefix else rel_path
-        payload, content_encoding = prepare_payload(repo_root, rel_path, public_base)
+        object_key = cos_object_key(prefix, rel_path)
+        content_encoding: Optional[str] = None
+        if rel_path == "curated_articles.json" and rewritten_curated_bytes is not None:
+            payload = gzip.compress(rewritten_curated_bytes, compresslevel=6)
+            content_encoding = "gzip"
+        elif rel_path == "index.json" and rewritten_index_bytes is not None:
+            payload = gzip.compress(rewritten_index_bytes, compresslevel=6)
+            content_encoding = "gzip"
+        else:
+            payload, content_encoding = prepare_payload(repo_root, rel_path, public_base)
+
         sha256 = hashlib.sha256(payload).hexdigest()
         ctype, cache_ctrl = content_headers(rel_path)
 
         if dry_run:
             enc_info = f", {content_encoding}" if content_encoding else ""
             print(f"[DRY-RUN COS] {rel_path} -> {object_key} ({len(payload)} bytes, {ctype}{enc_info})")
-            if rel_path == "books/catalog.json":
-                preview = json.loads(payload.decode("utf-8"))
-                first_dl = (preview.get("books") or [{}])[0].get("downloadUrls", [None])[0]
-                print(f"[DRY-RUN COS] catalog.json downloadUrls[0] = {first_dl}")
             uploaded += 1
             continue
 
@@ -255,62 +911,30 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
                     print(f"SKIP (unchanged): {object_key}")
                     skipped += 1
                     continue
-            except Exception as exc:
-                if cos_service_error and isinstance(exc, cos_service_error):
-                    pass
+            except Exception:
+                pass
 
-        extra_cos_kwargs = {
-            "ContentType": ctype,
-            "CacheControl": cache_ctrl,
-            "Metadata": {"x-cos-meta-sha256": sha256},
-        }
-        if content_encoding:
-            extra_cos_kwargs["ContentEncoding"] = content_encoding
-
-        last_err = None
-        for attempt in range(1, 3):
-            try:
-                if len(payload) > 1_000_000:
-                    with tempfile.NamedTemporaryFile(delete=False) as tf:
-                        tf.write(payload)
-                        tmp_path = tf.name
-                    try:
-                        client.upload_file(
-                            Bucket=cfg["bucket"],
-                            Key=object_key,
-                            LocalFilePath=tmp_path,
-                            PartSize=1,
-                            MAXThread=3,
-                            **extra_cos_kwargs,
-                        )
-                    finally:
-                        if os.path.exists(tmp_path):
-                            os.unlink(tmp_path)
-                else:
-                    client.put_object(
-                        Bucket=cfg["bucket"],
-                        Body=payload,
-                        Key=object_key,
-                        **extra_cos_kwargs,
-                    )
-                last_err = None
-                break
-            except Exception as exc:
-                last_err = exc
-                print(f"WARN COS upload attempt {attempt}/2 failed for {object_key}: {exc}")
-                time.sleep(attempt * 3)
-        if last_err is not None:
-            raise last_err
+        upload_bytes_cos(
+            client,
+            cfg["bucket"],
+            object_key,
+            payload,
+            ctype,
+            cache_ctrl,
+            content_encoding=content_encoding,
+            sha256=sha256,
+        )
         print(f"UPLOADED (COS): {object_key} ({len(payload)} bytes)")
         uploaded += 1
 
     print(f"Summary [COS]: uploaded={uploaded}, skipped={skipped}")
+    print(f"Index URL: {public_base}/index.json")
     print(f"Feed URL: {public_base}/curated_articles.json")
     print(f"Books Catalog URL: {public_base}/books/catalog.json")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Sync PrismRead feed and books/ to OSS or COS.")
+    parser = argparse.ArgumentParser(description="Sync PrismRead feed, media, audio, and books/ to OSS or COS.")
     parser.add_argument("--provider", choices=("oss", "cos"), required=True)
     parser.add_argument("--dry-run", action="store_true", help="Print planned uploads without calling cloud APIs.")
     args = parser.parse_args()
