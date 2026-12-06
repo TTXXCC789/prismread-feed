@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-06",
+  "repo": "TTXXCC789/prismread-feed",
+  "branch": "main",
+  "cdnBases": [
+    "https://fastly.jsdelivr.net/gh/TTXXCC789/prismread-feed@main",
+    "https://cdn.jsdelivr.net/gh/TTXXCC789/prismread-feed@main",
+    "https://gcore.jsdelivr.net/gh/TTXXCC789/prismread-feed@main",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/TTXXCC789/prismread-feed/main"
+  ],
+  "books": [
+    {
+      "id": "2026-12-06-why-is-heart-cancer-so-rare",
+      "title": "Why Is Heart Cancer So Rare? (2026 Science Reading Pack)",
+      "chineseTitle": "为什么心脏癌这么少见？（2026 前沿科普英文合集）",
+      "subtitle": "3 authoritative 2026 English science articles covering cardiomyocyte biology and the Science mechanical-load / Nesprin-2 breakthrough.",
+      "author": "Popular Science / Smithsonian / Live Science",
+      "language": "en",
+      "category": "科技",
+      "tags": [
+        "生命科学",
+        "医学科普",
+        "心脏癌",
+        "2026前沿"
+      ],
+      "wordCount": 2583,
+      "chapterCount": 3,
+      "chapters": [
+        "Why is heart cancer so rare?",
+        "Cancer Is Somehow Rare in the Heart. Turns Out, the Organ's Rhythmic Beat Might Keep the Disease at Bay, a Mouse Study Finds",
+        "Heartbeats physically stop cardiac cancer from growing — and that could be key to thwarting other cancers, too"
+      ],
+      "fileName": "2026-12-06-why-is-heart-cancer-so-rare.epub",
+      "path": "books/2026-12-06-why-is-heart-cancer-so-rare.epub",
+      "coverPath": "books/covers/2026-12-06-why-is-heart-cancer-so-rare.jpg",
+      "sizeBytes": 2788127,
+      "sha256": "4470516d8e9fec2d3330f7adbde3717d1be4e3ca23f17f86f2e4e6703aaad680",
+      "publishedAt": "2026-12-06",
+      "downloadUrls": [
+        "https://fastly.jsdelivr.net/gh/TTXXCC789/prismread-feed@main/books/2026-12-06-why-is-heart-cancer-so-rare.epub",
+        "https://cdn.jsdelivr.net/gh/TTXXCC789/prismread-feed@main/books/2026-12-06-why-is-heart-cancer-so-rare.epub",
+        "https://gcore.jsdelivr.net/gh/TTXXCC789/prismread-feed@main/books/2026-12-06-why-is-heart-cancer-so-rare.epub",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/TTXXCC789/prismread-feed/main/books/2026-12-06-why-is-heart-cancer-so-rare.epub"
+      ],
+      "coverUrls": [
+        "https://fastly.jsdelivr.net/gh/TTXXCC789/prismread-feed@main/books/covers/2026-12-06-why-is-heart-cancer-so-rare.jpg",
+        "https://cdn.jsdelivr.net/gh/TTXXCC789/prismread-feed@main/books/covers/2026-12-06-why-is-heart-cancer-so-rare.jpg",
+        "https://gcore.jsdelivr.net/gh/TTXXCC789/prismread-feed@main/books/covers/2026-12-06-why-is-heart-cancer-so-rare.jpg",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/TTXXCC789/prismread-feed/main/books/covers/2026-12-06-why-is-heart-cancer-so-rare.jpg"
+      ]
+    }
+  ]
+}
