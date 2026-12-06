@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -14,6 +15,7 @@ from typing import Dict, List, Optional, Tuple
 
 
 FEED_ROOT_FILES = ("curated_articles.json", "manifest.json", "index.html")
+GZIP_FILES = {"curated_articles.json"}
 
 
 def content_headers(rel_path: str) -> Tuple[str, str]:
@@ -129,6 +131,13 @@ def build_upload_payload(repo_root: Path, rel_path: str, public_base: str) -> by
     return (json.dumps(catalog, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
+def prepare_payload(repo_root: Path, rel_path: str, public_base: str) -> Tuple[bytes, Optional[str]]:
+    payload = build_upload_payload(repo_root, rel_path, public_base)
+    if rel_path in GZIP_FILES:
+        return gzip.compress(payload, compresslevel=6), "gzip"
+    return payload, None
+
+
 def sync_to_oss(repo_root: Path, dry_run: bool) -> None:
     cfg = resolve_oss_config()
     prefix = cfg["prefix"]
@@ -152,12 +161,13 @@ def sync_to_oss(repo_root: Path, dry_run: bool) -> None:
     skipped = 0
     for rel_path in rel_paths:
         object_key = f"{prefix}/{rel_path}" if prefix else rel_path
-        payload = build_upload_payload(repo_root, rel_path, public_base)
+        payload, content_encoding = prepare_payload(repo_root, rel_path, public_base)
         sha256 = hashlib.sha256(payload).hexdigest()
         ctype, cache_ctrl = content_headers(rel_path)
 
         if dry_run:
-            print(f"[DRY-RUN OSS] {rel_path} -> {object_key} ({len(payload)} bytes, {ctype})")
+            enc_info = f", {content_encoding}" if content_encoding else ""
+            print(f"[DRY-RUN OSS] {rel_path} -> {object_key} ({len(payload)} bytes, {ctype}{enc_info})")
             if rel_path == "books/catalog.json":
                 preview = json.loads(payload.decode("utf-8"))
                 first_dl = (preview.get("books") or [{}])[0].get("downloadUrls", [None])[0]
@@ -178,15 +188,14 @@ def sync_to_oss(repo_root: Path, dry_run: bool) -> None:
                 if oss_no_such_key and isinstance(exc, oss_no_such_key):
                     pass
 
-        bucket.put_object(
-            object_key,
-            payload,
-            headers={
-                "Content-Type": ctype,
-                "Cache-Control": cache_ctrl,
-                "x-oss-meta-sha256": sha256,
-            },
-        )
+        oss_headers = {
+            "Content-Type": ctype,
+            "Cache-Control": cache_ctrl,
+            "x-oss-meta-sha256": sha256,
+        }
+        if content_encoding:
+            oss_headers["Content-Encoding"] = content_encoding
+        bucket.put_object(object_key, payload, headers=oss_headers)
         print(f"UPLOADED (OSS): {object_key} ({len(payload)} bytes)")
         uploaded += 1
 
@@ -217,12 +226,13 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
     skipped = 0
     for rel_path in rel_paths:
         object_key = f"{prefix}/{rel_path}" if prefix else rel_path
-        payload = build_upload_payload(repo_root, rel_path, public_base)
+        payload, content_encoding = prepare_payload(repo_root, rel_path, public_base)
         sha256 = hashlib.sha256(payload).hexdigest()
         ctype, cache_ctrl = content_headers(rel_path)
 
         if dry_run:
-            print(f"[DRY-RUN COS] {rel_path} -> {object_key} ({len(payload)} bytes, {ctype})")
+            enc_info = f", {content_encoding}" if content_encoding else ""
+            print(f"[DRY-RUN COS] {rel_path} -> {object_key} ({len(payload)} bytes, {ctype}{enc_info})")
             if rel_path == "books/catalog.json":
                 preview = json.loads(payload.decode("utf-8"))
                 first_dl = (preview.get("books") or [{}])[0].get("downloadUrls", [None])[0]
@@ -245,6 +255,14 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
                 if cos_service_error and isinstance(exc, cos_service_error):
                     pass
 
+        extra_cos_kwargs = {
+            "ContentType": ctype,
+            "CacheControl": cache_ctrl,
+            "Metadata": {"sha256": sha256},
+        }
+        if content_encoding:
+            extra_cos_kwargs["ContentEncoding"] = content_encoding
+
         last_err = None
         for attempt in range(1, 4):
             try:
@@ -259,9 +277,7 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
                             LocalFilePath=tmp_path,
                             PartSize=1,
                             MAXThread=3,
-                            ContentType=ctype,
-                            CacheControl=cache_ctrl,
-                            Metadata={"sha256": sha256},
+                            **extra_cos_kwargs,
                         )
                     finally:
                         if os.path.exists(tmp_path):
@@ -271,9 +287,7 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
                         Bucket=cfg["bucket"],
                         Body=payload,
                         Key=object_key,
-                        ContentType=ctype,
-                        CacheControl=cache_ctrl,
-                        Metadata={"sha256": sha256},
+                        **extra_cos_kwargs,
                     )
                 last_err = None
                 break
