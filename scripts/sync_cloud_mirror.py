@@ -249,9 +249,8 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
         if is_binary_asset(rel_path):
             try:
                 head = client.head_object(Bucket=cfg["bucket"], Key=object_key)
-                remote_sha = (head.get("x-cos-meta-sha256") or "").strip().lower()
-                if not remote_sha and isinstance(head.get("Metadata"), dict):
-                    remote_sha = (head["Metadata"].get("sha256") or "").strip().lower()
+                head_ci = {str(k).lower(): str(v) for k, v in head.items()}
+                remote_sha = head_ci.get("x-cos-meta-sha256", "").strip().lower()
                 if remote_sha == sha256:
                     print(f"SKIP (unchanged): {object_key}")
                     skipped += 1
@@ -263,7 +262,7 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
         extra_cos_kwargs = {
             "ContentType": ctype,
             "CacheControl": cache_ctrl,
-            "Metadata": {"sha256": sha256},
+            "Metadata": {"x-cos-meta-sha256": sha256},
         }
         if content_encoding:
             extra_cos_kwargs["ContentEncoding"] = content_encoding
