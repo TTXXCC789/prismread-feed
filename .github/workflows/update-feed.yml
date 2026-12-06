@@ -1,9 +1,15 @@
-name: Update Curated Feed
+name: Update Curated Feed & Cloud Mirror
 
 on:
   schedule:
     # 每 6 小时自动抓取并更新文章 JSON
     - cron: '0 */6 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'books/**'
+      - 'scripts/sync_cloud_mirror.py'
+      - '.github/workflows/update-feed.yml'
   workflow_dispatch:
 
 permissions:
@@ -21,10 +27,12 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install dependencies
+      - name: Install feed dependencies
+        if: ${{ github.event_name != 'push' }}
         run: python -m pip install --upgrade pip beautifulsoup4 lxml
 
       - name: Fetch and build curated_articles.json
+        if: ${{ github.event_name != 'push' }}
         run: |
           python3 scripts/sync_curated_relay.py --sources scripts/relay_sources.json --out-dir .
           python3 - << 'PYEOF'
@@ -38,6 +46,7 @@ jobs:
           PYEOF
 
       - name: Commit and push updated JSON feed
+        if: ${{ github.event_name != 'push' }}
         run: |
           git config user.name "PrismRead Relay Bot"
           git config user.email "relay-bot@prismread.app"
@@ -49,7 +58,7 @@ jobs:
             git push origin main
           fi
 
-      - name: Optional Aliyun OSS mirror
+      - name: Sync feed and books to Aliyun OSS
         if: ${{ secrets.OSS_BUCKET != '' && secrets.OSS_ENDPOINT != '' && secrets.OSS_ACCESS_KEY_ID != '' && secrets.OSS_ACCESS_KEY_SECRET != '' }}
         env:
           OSS_BUCKET: ${{ secrets.OSS_BUCKET }}
@@ -57,18 +66,20 @@ jobs:
           OSS_ACCESS_KEY_ID: ${{ secrets.OSS_ACCESS_KEY_ID }}
           OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
           OSS_PREFIX: ${{ secrets.OSS_PREFIX }}
+          OSS_PUBLIC_BASE_URL: ${{ secrets.OSS_PUBLIC_BASE_URL }}
         run: |
           python -m pip install oss2
-          python3 - << 'PYEOF'
-          import os, oss2
-          auth = oss2.Auth(os.environ["OSS_ACCESS_KEY_ID"], os.environ["OSS_ACCESS_KEY_SECRET"])
-          bucket = oss2.Bucket(auth, os.environ["OSS_ENDPOINT"], os.environ["OSS_BUCKET"])
-          prefix = os.environ.get("OSS_PREFIX", "").strip("/")
-          for fname, ctype in (
-              ("curated_articles.json", "application/json; charset=utf-8"),
-              ("manifest.json", "application/json; charset=utf-8"),
-              ("index.html", "text/html; charset=utf-8"),
-          ):
-              key = f"{prefix}/{fname}" if prefix else fname
-              bucket.put_object_from_file(key, fname, headers={"Content-Type": ctype, "Cache-Control": "public, max-age=600"})
-          PYEOF
+          python3 scripts/sync_cloud_mirror.py --provider oss
+
+      - name: Sync feed and books to Tencent COS
+        if: ${{ secrets.COS_BUCKET != '' && secrets.COS_REGION != '' && secrets.COS_SECRET_ID != '' && secrets.COS_SECRET_KEY != '' }}
+        env:
+          COS_BUCKET: ${{ secrets.COS_BUCKET }}
+          COS_REGION: ${{ secrets.COS_REGION }}
+          COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
+          COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
+          COS_PREFIX: ${{ secrets.COS_PREFIX }}
+          COS_PUBLIC_BASE_URL: ${{ secrets.COS_PUBLIC_BASE_URL }}
+        run: |
+          python -m pip install cos-python-sdk-v5
+          python3 scripts/sync_cloud_mirror.py --provider cos
