@@ -309,12 +309,12 @@
       "fetchFullText": true
     },
     {
-      "title": "Paul Graham",
+      "title": "Not Boring",
       "groupName": "商业",
-      "xmlUrl": "http://www.aaronsw.com/2002/feeds/pgessays.rss",
-      "htmlUrl": "https://paulgraham.com/articles.html",
-      "maxItems": 10,
-      "fetchFullText": true
+      "xmlUrl": "https://www.notboring.co/feed",
+      "htmlUrl": "https://www.notboring.co/",
+      "maxItems": 8,
+      "fetchFullText": false
     },
     {
       "title": "Seth's Blog",
