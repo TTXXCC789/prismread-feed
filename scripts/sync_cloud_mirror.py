@@ -1081,6 +1081,35 @@ def sync_to_cos(repo_root: Path, dry_run: bool, max_new_audio: int = 25) -> None
             entry["contentUrl"] = item.get("contentUrl", "")
             entry["cosAudioUrl"] = item.get("cosAudioUrl", "")
             index_articles.append(entry)
+        sources_meta = []
+        sources_cfg_path = repo_root / "scripts" / "relay_sources.json"
+        if sources_cfg_path.is_file():
+            try:
+                cfg_sources = json.loads(sources_cfg_path.read_text(encoding="utf-8")).get("sources") or []
+                for src in cfg_sources:
+                    xml_u = (src.get("xmlUrl") or "").strip()
+                    src_title = (src.get("title") or "").strip()
+                    matched = [
+                        a for a in index_articles
+                        if (a.get("feedXmlUrl") or "").strip().rstrip("/").lower() == xml_u.rstrip("/").lower()
+                        or (a.get("feedTitle") or "").strip().lower() == src_title.lower()
+                    ]
+                    matched.sort(key=lambda a: a.get("pubTimeMs", 0), reverse=True)
+                    sources_meta.append({
+                        "title": src_title,
+                        "groupName": (src.get("groupName") or "").strip(),
+                        "xmlUrl": xml_u,
+                        "htmlUrl": (src.get("htmlUrl") or "").strip(),
+                        "articleCount": len(matched),
+                        "isPodcast": any(a.get("isPodcast") for a in matched) or (src.get("groupName") == "播客"),
+                        "hasCosAudio": any(bool((a.get("cosAudioUrl") or "").strip()) for a in matched),
+                        "hasOfflineCount": sum(1 for a in matched if a.get("hasContent")),
+                        "latestTitle": matched[0].get("title", "") if matched else "",
+                        "latestPubDate": matched[0].get("pubDate", "") if matched else "",
+                    })
+            except Exception:
+                sources_meta = []
+
         index_obj = {
             "version": payload_obj.get("version", 1),
             "updatedAt": payload_obj.get("updatedAt", ""),
@@ -1088,6 +1117,7 @@ def sync_to_cos(repo_root: Path, dry_run: bool, max_new_audio: int = 25) -> None
             "groupName": payload_obj.get("groupName", "文章中转"),
             "totalArticles": len(index_articles),
             "groups": payload_obj.get("groups") or [],
+            "sources": sources_meta,
             "articles": index_articles,
         }
         rewritten_index_bytes = json.dumps(index_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")

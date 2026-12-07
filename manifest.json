@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-12-07 05:10 UTC",
-  "totalSources": 33,
-  "succeededSources": 33,
-  "totalArticles": 360,
+  "updatedAt": "2026-12-07 12:13 UTC",
+  "totalSources": 50,
+  "succeededSources": 50,
+  "totalArticles": 498,
   "groupCounts": {
-    "播客": 125,
-    "商业": 50,
-    "心理": 50,
-    "科技": 45,
-    "人文": 30,
-    "社会": 60
+    "商业": 76,
+    "心理": 74,
+    "人文": 54,
+    "科技": 77,
+    "社会": 76,
+    "播客": 141
   },
   "sources": [
     {
@@ -18,7 +18,7 @@
       "xmlUrl": "https://aeon.co/feed.rss",
       "ok": true,
       "count": 10,
-      "elapsedMs": 3974,
+      "elapsedMs": 8736,
       "error": ""
     },
     {
@@ -27,7 +27,25 @@
       "xmlUrl": "https://sive.rs/articles.xml",
       "ok": true,
       "count": 10,
-      "elapsedMs": 878,
+      "elapsedMs": 1810,
+      "error": ""
+    },
+    {
+      "title": "Literary Hub",
+      "groupName": "人文",
+      "xmlUrl": "https://lithub.com/feed/",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 2275,
+      "error": ""
+    },
+    {
+      "title": "Open Culture",
+      "groupName": "人文",
+      "xmlUrl": "https://www.openculture.com/feed",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 1543,
       "error": ""
     },
     {
@@ -36,7 +54,16 @@
       "xmlUrl": "https://www.themarginalian.org/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1024,
+      "elapsedMs": 1071,
+      "error": ""
+    },
+    {
+      "title": "The Public Domain Review",
+      "groupName": "人文",
+      "xmlUrl": "https://publicdomainreview.org/rss.xml",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 17585,
       "error": ""
     },
     {
@@ -45,7 +72,16 @@
       "xmlUrl": "https://awealthofcommonsense.com/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 127,
+      "elapsedMs": 1431,
+      "error": ""
+    },
+    {
+      "title": "Benedict Evans",
+      "groupName": "商业",
+      "xmlUrl": "https://www.ben-evans.com/benedictevans?format=rss",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 1784,
       "error": ""
     },
     {
@@ -54,7 +90,7 @@
       "xmlUrl": "https://sloanreview.mit.edu/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 808,
+      "elapsedMs": 1352,
       "error": ""
     },
     {
@@ -63,7 +99,7 @@
       "xmlUrl": "https://modern-mba.com/feed.xml",
       "ok": true,
       "count": 10,
-      "elapsedMs": 312,
+      "elapsedMs": 1355,
       "error": ""
     },
     {
@@ -72,7 +108,16 @@
       "xmlUrl": "https://www.noahpinion.blog/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1209,
+      "elapsedMs": 2196,
+      "error": ""
+    },
+    {
+      "title": "Paul Graham",
+      "groupName": "商业",
+      "xmlUrl": "http://www.aaronsw.com/2002/feeds/pgessays.rss",
+      "ok": true,
+      "count": 10,
+      "elapsedMs": 20923,
       "error": ""
     },
     {
@@ -81,7 +126,25 @@
       "xmlUrl": "https://qualityinspection.org/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 975,
+      "elapsedMs": 2062,
+      "error": ""
+    },
+    {
+      "title": "Seth's Blog",
+      "groupName": "商业",
+      "xmlUrl": "https://seths.blog/feed/",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 708,
+      "error": ""
+    },
+    {
+      "title": "Behavioral Scientist",
+      "groupName": "心理",
+      "xmlUrl": "https://behavioralscientist.org/feed/",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 3724,
       "error": ""
     },
     {
@@ -90,7 +153,7 @@
       "xmlUrl": "https://bigthink.com/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 6331,
+      "elapsedMs": 4088,
       "error": ""
     },
     {
@@ -99,7 +162,16 @@
       "xmlUrl": "https://www.experimental-history.com/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 2136,
+      "elapsedMs": 2304,
+      "error": ""
+    },
+    {
+      "title": "Ness Labs",
+      "groupName": "心理",
+      "xmlUrl": "https://nesslabs.com/feed",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 1303,
       "error": ""
     },
     {
@@ -108,7 +180,7 @@
       "xmlUrl": "https://neurosciencenews.com/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 3435,
+      "elapsedMs": 10413,
       "error": ""
     },
     {
@@ -117,7 +189,16 @@
       "xmlUrl": "https://www.spring.org.uk/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 5016,
+      "elapsedMs": 20828,
+      "error": ""
+    },
+    {
+      "title": "PsyPost",
+      "groupName": "心理",
+      "xmlUrl": "https://www.psypost.org/feed/",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 1490,
       "error": ""
     },
     {
@@ -126,7 +207,7 @@
       "xmlUrl": "https://psyche.co/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 3486,
+      "elapsedMs": 10564,
       "error": ""
     },
     {
@@ -135,7 +216,7 @@
       "xmlUrl": "https://feeds.transistor.fm/acquired",
       "ok": true,
       "count": 10,
-      "elapsedMs": 799,
+      "elapsedMs": 1525,
       "error": ""
     },
     {
@@ -144,7 +225,7 @@
       "xmlUrl": "https://www.dwarkesh.com/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 4219,
+      "elapsedMs": 1390,
       "error": ""
     },
     {
@@ -153,7 +234,7 @@
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/cold-call",
       "ok": true,
       "count": 15,
-      "elapsedMs": 829,
+      "elapsedMs": 2240,
       "error": ""
     },
     {
@@ -162,7 +243,7 @@
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/ideacast",
       "ok": true,
       "count": 25,
-      "elapsedMs": 534,
+      "elapsedMs": 1446,
       "error": ""
     },
     {
@@ -171,7 +252,7 @@
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/on-leadership",
       "ok": true,
       "count": 15,
-      "elapsedMs": 542,
+      "elapsedMs": 2056,
       "error": ""
     },
     {
@@ -180,7 +261,7 @@
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/on-strategy",
       "ok": true,
       "count": 15,
-      "elapsedMs": 643,
+      "elapsedMs": 1996,
       "error": ""
     },
     {
@@ -189,7 +270,25 @@
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/women-at-work",
       "ok": true,
       "count": 15,
-      "elapsedMs": 987,
+      "elapsedMs": 1611,
+      "error": ""
+    },
+    {
+      "title": "Huberman Lab",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.megaphone.fm/hubermanlab",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 1336,
+      "error": ""
+    },
+    {
+      "title": "Lex Fridman Podcast",
+      "groupName": "播客",
+      "xmlUrl": "https://lexfridman.com/feed/podcast/",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 4433,
       "error": ""
     },
     {
@@ -198,7 +297,7 @@
       "xmlUrl": "https://feeds.megaphone.fm/FSMI7575968096",
       "ok": true,
       "count": 10,
-      "elapsedMs": 838,
+      "elapsedMs": 5507,
       "error": ""
     },
     {
@@ -207,7 +306,7 @@
       "xmlUrl": "https://feeds.transistor.fm/think-fast-talk-smart-communication-techniques",
       "ok": true,
       "count": 10,
-      "elapsedMs": 997,
+      "elapsedMs": 1801,
       "error": ""
     },
     {
@@ -216,7 +315,7 @@
       "xmlUrl": "https://letters.thedankoe.com/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1582,
+      "elapsedMs": 2015,
       "error": ""
     },
     {
@@ -225,7 +324,7 @@
       "xmlUrl": "https://read.first1000.co/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1200,
+      "elapsedMs": 2180,
       "error": ""
     },
     {
@@ -234,7 +333,7 @@
       "xmlUrl": "https://blogs.lse.ac.uk/businessreview/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 2039,
+      "elapsedMs": 1522,
       "error": ""
     },
     {
@@ -243,7 +342,7 @@
       "xmlUrl": "https://nathanbarry.com/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 3647,
+      "elapsedMs": 3891,
       "error": ""
     },
     {
@@ -252,7 +351,16 @@
       "xmlUrl": "https://www.noemamag.com/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1343,
+      "elapsedMs": 3419,
+      "error": ""
+    },
+    {
+      "title": "Rest of World",
+      "groupName": "社会",
+      "xmlUrl": "https://restofworld.org/feed/latest/",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 16773,
       "error": ""
     },
     {
@@ -261,7 +369,16 @@
       "xmlUrl": "https://theconversation.com/global/topics/sociology-349/articles.atom",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1500,
+      "elapsedMs": 3387,
+      "error": ""
+    },
+    {
+      "title": "Works in Progress",
+      "groupName": "社会",
+      "xmlUrl": "https://worksinprogress.co/rss.xml",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 14322,
       "error": ""
     },
     {
@@ -270,7 +387,25 @@
       "xmlUrl": "https://feeds.simplecast.com/BqbsxVfO",
       "ok": true,
       "count": 10,
-      "elapsedMs": 613,
+      "elapsedMs": 1443,
+      "error": ""
+    },
+    {
+      "title": "Ars Technica",
+      "groupName": "科技",
+      "xmlUrl": "https://feeds.arstechnica.com/arstechnica/index",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 8578,
+      "error": ""
+    },
+    {
+      "title": "Asimov Press",
+      "groupName": "科技",
+      "xmlUrl": "https://www.asimov.press/feed",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 1689,
       "error": ""
     },
     {
@@ -279,7 +414,7 @@
       "xmlUrl": "https://asteriskmag.com/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 358,
+      "elapsedMs": 962,
       "error": ""
     },
     {
@@ -288,7 +423,25 @@
       "xmlUrl": "https://www.construction-physics.com/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1061,
+      "elapsedMs": 1527,
+      "error": ""
+    },
+    {
+      "title": "IEEE Spectrum",
+      "groupName": "科技",
+      "xmlUrl": "https://spectrum.ieee.org/feeds/feed.rss",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 1310,
+      "error": ""
+    },
+    {
+      "title": "MIT Technology Review",
+      "groupName": "科技",
+      "xmlUrl": "https://www.technologyreview.com/feed/",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 670,
       "error": ""
     },
     {
@@ -297,7 +450,7 @@
       "xmlUrl": "https://nautil.us/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 2803,
+      "elapsedMs": 19718,
       "error": ""
     },
     {
@@ -306,7 +459,7 @@
       "xmlUrl": "https://www.quantamagazine.org/feed/",
       "ok": true,
       "count": 5,
-      "elapsedMs": 2577,
+      "elapsedMs": 8785,
       "error": ""
     }
   ]

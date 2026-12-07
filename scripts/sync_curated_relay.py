@@ -638,6 +638,29 @@ def main() -> int:
         entry["cosAudioUrl"] = item.get("cosAudioUrl", "")
         index_articles.append(entry)
 
+    sources_meta = []
+    for src in sources:
+        xml_u = (src.get("xmlUrl") or "").strip()
+        src_title = (src.get("title") or "").strip()
+        matched = [
+            a for a in index_articles
+            if (a.get("feedXmlUrl") or "").strip().rstrip("/").lower() == xml_u.rstrip("/").lower()
+            or (a.get("feedTitle") or "").strip().lower() == src_title.lower()
+        ]
+        matched.sort(key=lambda a: a.get("pubTimeMs", 0), reverse=True)
+        sources_meta.append({
+            "title": src_title,
+            "groupName": (src.get("groupName") or "").strip(),
+            "xmlUrl": xml_u,
+            "htmlUrl": (src.get("htmlUrl") or "").strip(),
+            "articleCount": len(matched),
+            "isPodcast": any(a.get("isPodcast") for a in matched) or (src.get("groupName") == "播客"),
+            "hasCosAudio": any(bool((a.get("cosAudioUrl") or "").strip()) for a in matched),
+            "hasOfflineCount": sum(1 for a in matched if a.get("hasContent")),
+            "latestTitle": matched[0].get("title", "") if matched else "",
+            "latestPubDate": matched[0].get("pubDate", "") if matched else "",
+        })
+
     index_payload = {
         "version": cfg.get("version", 1),
         "updatedAt": now_str,
@@ -645,6 +668,7 @@ def main() -> int:
         "groupName": cfg.get("groupName", "文章中转"),
         "totalArticles": len(index_articles),
         "groups": list(group_counts.keys()),
+        "sources": sources_meta,
         "articles": index_articles,
     }
     (out_dir / "index.json").write_text(
