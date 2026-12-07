@@ -19,7 +19,7 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout prismread-feed
         uses: actions/checkout@v4
@@ -83,7 +83,7 @@ jobs:
           python3 scripts/sync_cloud_mirror.py --provider oss
 
       - name: Sync feed, media, audio and books to Tencent COS
-        timeout-minutes: 10
+        timeout-minutes: 25
         env:
           COS_BUCKET: ${{ secrets.COS_BUCKET }}
           COS_REGION: ${{ secrets.COS_REGION }}
@@ -98,4 +98,4 @@ jobs:
             exit 0
           fi
           python -m pip install cos-python-sdk-v5
-          python3 scripts/sync_cloud_mirror.py --provider cos
+          python3 scripts/sync_cloud_mirror.py --provider cos --max-new-audio 60

@@ -10,12 +10,14 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 
@@ -37,6 +39,9 @@ def configure_cos_no_proxy() -> None:
     ]
     for key in ("NO_PROXY", "no_proxy"):
         existing = [x.strip() for x in os.environ.get(key, "").split(",") if x.strip()]
+        if "*" in existing:
+            os.environ[key] = "*"
+            continue
         for host in bypass_hosts:
             if host not in existing:
                 existing.append(host)
@@ -391,53 +396,179 @@ def upload_bytes_cos(
         raise last_err
 
 
-def download_url_bytes(url: str, max_bytes: int, timeout: int = 12) -> Optional[bytes]:
-    try:
-        import requests  # type: ignore
-
-        resp = requests.get(
-            url,
-            headers={"User-Agent": DEFAULT_UA, "Accept": "*/*"},
-            timeout=timeout,
-            stream=True,
-            allow_redirects=True,
-        )
-        if resp.status_code != 200:
-            return None
-        chunks: List[bytes] = []
-        total = 0
-        for chunk in resp.iter_content(chunk_size=32768):
-            if not chunk:
-                continue
-            total += len(chunk)
-            if total > max_bytes:
-                return None
-            chunks.append(chunk)
-        return b"".join(chunks)
-    except ImportError:
+def download_url_bytes(url: str, max_bytes: int, timeout: int = 12, referer: str = "") -> Optional[bytes]:
+    headers = {"User-Agent": DEFAULT_UA, "Accept": "*/*"}
+    if referer:
+        headers["Referer"] = referer
+    for attempt in range(2):
         try:
-            req = Request(url, headers={"User-Agent": DEFAULT_UA})
-            with urlopen(req, timeout=timeout) as r:
-                if getattr(r, "status", 200) != 200:
+            import requests  # type: ignore
+
+            resp = requests.get(
+                url,
+                headers=headers,
+                timeout=timeout,
+                stream=True,
+                allow_redirects=True,
+            )
+            if resp.status_code != 200:
+                if attempt == 0:
+                    time.sleep(0.6)
+                    continue
+                return None
+            chunks: List[bytes] = []
+            total = 0
+            for chunk in resp.iter_content(chunk_size=32768):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > max_bytes:
                     return None
-                data = r.read(max_bytes + 1)
-                if len(data) > max_bytes:
-                    return None
-                return data
+                chunks.append(chunk)
+            return b"".join(chunks)
+        except ImportError:
+            try:
+                req = Request(url, headers=headers)
+                with urlopen(req, timeout=timeout) as r:
+                    if getattr(r, "status", 200) != 200:
+                        return None
+                    data = r.read(max_bytes + 1)
+                    if len(data) > max_bytes:
+                        return None
+                    return data
+            except Exception:
+                if attempt == 0:
+                    time.sleep(0.6)
+                    continue
+                return None
         except Exception:
+            if attempt == 0:
+                time.sleep(0.6)
+                continue
             return None
-    except Exception:
-        return None
+    return None
 
 
-def transcode_image_to_webp(raw_bytes: bytes, max_width: int, max_height: int, quality: int = 75) -> Optional[bytes]:
+_TRACKING_PREFIX_RES = [
+    re.compile(r"^(?:https?:/+)?pdst\.fm/e/", re.IGNORECASE),
+    re.compile(r"^(?:https?:/+)?chrt\.fm/track/[^/]+/", re.IGNORECASE),
+    re.compile(r"^(?:https?:/+)?dts\.podtrac\.com/redirect\.mp3/", re.IGNORECASE),
+    re.compile(r"^(?:https?:/+)?pscrb\.fm/rss/p/", re.IGNORECASE),
+    re.compile(r"^(?:https?:/+)?op3\.dev/e(?:,[^/]*)?/", re.IGNORECASE),
+    re.compile(r"^(?:https?:/+)?mgln\.ai/e/[^/]+/", re.IGNORECASE),
+    re.compile(r"^(?:https?:/+)?tracking\.swap\.fm/track/[^/]+/", re.IGNORECASE),
+    re.compile(r"^(?:https?:/+)?verifi\.podscribe\.com/rss/p/", re.IGNORECASE),
+    re.compile(r"^(?:https?:/+)?claritaspod\.com/measure/", re.IGNORECASE),
+    re.compile(r"^(?:https?:/+)?pfx\.vpixl\.com/[^/]+/", re.IGNORECASE),
+    re.compile(r"^(?:https?:/+)?chtbl\.com/track/[^/]+/", re.IGNORECASE),
+    re.compile(r"^(?:https?:/+)?prfx\.byspotify\.com/e/", re.IGNORECASE),
+]
+
+
+def strip_tracking_prefixes(raw_url: str) -> str:
+    cur = (raw_url or "").strip()
+    for _ in range(10):
+        matched = False
+        for pat in _TRACKING_PREFIX_RES:
+            m = pat.match(cur)
+            if m:
+                rest = cur[m.end():].lstrip("/")
+                if rest:
+                    if not rest.lower().startswith(("http://", "https://")):
+                        rest = "https://" + rest
+                    cur = rest
+                    matched = True
+                    break
+        if not matched:
+            break
+    return cur
+
+
+def download_url_to_file(
+    url: str, dest_path: str, max_bytes: int = 350 * 1024 * 1024, timeout: int = 120
+) -> Tuple[int, str]:
+    """Stream-download large podcast audio directly to disk (with tracker-stripping fallback)."""
+    headers = {"User-Agent": DEFAULT_UA, "Accept": "*/*"}
+    stripped = strip_tracking_prefixes(url)
+    candidates = [url]
+    if stripped and stripped != url:
+        candidates.append(stripped)
+
+    last_err = ""
+    for cand_url in candidates:
+        for attempt in range(2):
+            try:
+                import requests  # type: ignore
+
+                with requests.get(
+                    cand_url,
+                    headers=headers,
+                    timeout=timeout,
+                    stream=True,
+                    allow_redirects=True,
+                ) as resp:
+                    if resp.status_code != 200:
+                        last_err = f"HTTP {resp.status_code} ({cand_url[:60]})"
+                        if attempt == 0:
+                            time.sleep(1.0)
+                            continue
+                        break
+                    total = 0
+                    with open(dest_path, "wb") as f:
+                        for chunk in resp.iter_content(chunk_size=65536):
+                            if not chunk:
+                                continue
+                            total += len(chunk)
+                            if total > max_bytes:
+                                last_err = f"exceeds max_bytes={max_bytes}"
+                                return 0, last_err
+                            f.write(chunk)
+                    if total >= 16384:
+                        return total, ""
+                    last_err = f"too small ({total}B)"
+            except ImportError:
+                try:
+                    req = Request(cand_url, headers=headers)
+                    with urlopen(req, timeout=timeout) as r, open(dest_path, "wb") as f:
+                        status = getattr(r, "status", 200)
+                        if status != 200:
+                            last_err = f"HTTP {status}"
+                            break
+                        total = 0
+                        while True:
+                            chunk = r.read(65536)
+                            if not chunk:
+                                break
+                            total += len(chunk)
+                            if total > max_bytes:
+                                return 0, f"exceeds max_bytes={max_bytes}"
+                            f.write(chunk)
+                        if total >= 16384:
+                            return total, ""
+                        last_err = f"too small ({total}B)"
+                except Exception as exc:
+                    last_err = f"{type(exc).__name__}: {str(exc)[:80]}"
+                    if attempt == 0:
+                        time.sleep(1.0)
+                        continue
+            except Exception as exc:
+                last_err = f"{type(exc).__name__}: {str(exc)[:80]}"
+                if attempt == 0:
+                    time.sleep(1.0)
+                    continue
+    return 0, last_err
+
+
+def transcode_image_to_webp(
+    raw_bytes: bytes, max_width: int, max_height: int, quality: int = 75, min_dim: int = 48
+) -> Optional[bytes]:
     try:
         from PIL import Image, ImageOps  # type: ignore
     except ImportError:
         return None
     try:
         with Image.open(io.BytesIO(raw_bytes)) as img:
-            if img.width < 24 or img.height < 24:
+            if img.width < min_dim or img.height < min_dim:
                 return None
             img = ImageOps.exif_transpose(img)
             if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
@@ -500,7 +631,7 @@ def sync_media_images(
                 src = (img.get("src") or "").strip()
                 if not src.startswith(("http://", "https://")) or src.startswith(public_base):
                     continue
-                if picked >= 4:
+                if picked >= 12:
                     continue
                 picked += 1
                 if src not in body_candidates and src not in cover_candidates:
@@ -508,8 +639,18 @@ def sync_media_images(
                     body_candidates[src] = f"media/img/{h}.webp"
             parsed_soups[idx] = soup
 
-    all_image_jobs: List[Tuple[str, str, int, int]] = []
+    all_image_jobs: List[Tuple[str, str, int, int, str]] = []
     url_to_cos: Dict[str, str] = {}
+    url_referer: Dict[str, str] = {}
+    for art in articles:
+        link = (art.get("link") or "").strip()
+        if not link.startswith(("http://", "https://")):
+            continue
+        parsed_link = urlparse(link)
+        ref = f"{parsed_link.scheme}://{parsed_link.netloc}/" if parsed_link.netloc else ""
+        cov = (art.get("imageUrl") or "").strip()
+        if cov and cov not in url_referer and ref:
+            url_referer[cov] = ref
 
     for orig_url, rel_path in cover_candidates.items():
         obj_key = cos_object_key(prefix, rel_path)
@@ -517,7 +658,9 @@ def sync_media_images(
         if obj_key in existing_keys:
             url_to_cos[orig_url] = cos_url
         else:
-            all_image_jobs.append((orig_url, rel_path, 600, 600))
+            parsed_u = urlparse(orig_url)
+            fallback_ref = f"{parsed_u.scheme}://{parsed_u.netloc}/" if parsed_u.netloc else ""
+            all_image_jobs.append((orig_url, rel_path, 600, 600, url_referer.get(orig_url, fallback_ref)))
 
     for orig_url, rel_path in body_candidates.items():
         obj_key = cos_object_key(prefix, rel_path)
@@ -525,10 +668,12 @@ def sync_media_images(
         if obj_key in existing_keys:
             url_to_cos[orig_url] = cos_url
         else:
-            all_image_jobs.append((orig_url, rel_path, 800, 1600))
+            parsed_u = urlparse(orig_url)
+            fallback_ref = f"{parsed_u.scheme}://{parsed_u.netloc}/" if parsed_u.netloc else ""
+            all_image_jobs.append((orig_url, rel_path, 800, 1600, fallback_ref))
 
     if dry_run:
-        for orig_url, rel_path, mw, _ in all_image_jobs[:15]:
+        for orig_url, rel_path, mw, _, _ in all_image_jobs[:15]:
             print(f"[DRY-RUN IMG] {mw}px WebP {orig_url[:70]} -> {rel_path}")
         print(
             f"[DRY-RUN IMG] covers={len(cover_candidates)}, bodyImgs={len(body_candidates)}, "
@@ -540,12 +685,14 @@ def sync_media_images(
     uploaded_cnt = 0
     failed_cnt = 0
 
-    def process_one(job: Tuple[str, str, int, int]) -> Tuple[str, Optional[str]]:
-        orig_url, rel_path, max_w, max_h = job
-        raw = download_url_bytes(orig_url, max_bytes=8 * 1024 * 1024, timeout=12)
+    def process_one(job: Tuple[str, str, int, int, str]) -> Tuple[str, Optional[str]]:
+        orig_url, rel_path, max_w, max_h, ref = job
+        raw = download_url_bytes(orig_url, max_bytes=8 * 1024 * 1024, timeout=14, referer=ref)
+        if not raw and ref:
+            raw = download_url_bytes(orig_url, max_bytes=8 * 1024 * 1024, timeout=14, referer="")
         if not raw:
             return orig_url, None
-        webp_bytes = transcode_image_to_webp(raw, max_w, max_h, quality=75)
+        webp_bytes = transcode_image_to_webp(raw, max_w, max_h, quality=75, min_dim=48)
         if not webp_bytes:
             return orig_url, None
         obj_key = cos_object_key(prefix, rel_path)
@@ -598,24 +745,20 @@ def sync_media_images(
                 articles[idx]["contentHtml"] = str(soup)
 
 
-def select_hot_podcast_articles(articles: List[Dict[str, Any]], max_total: int = 100) -> List[Dict[str, Any]]:
-    """Pick HBR podcast episodes across all HBR feeds (newest first, up to max_total)."""
+def select_hot_podcast_articles(articles: List[Dict[str, Any]], max_total: int = 200) -> List[Dict[str, Any]]:
+    """Pick podcast/audio episodes across ALL feeds (newest first per show, round-robin up to max_total)."""
     by_feed: Dict[str, List[Dict[str, Any]]] = {}
     for art in articles:
-        if not art.get("isPodcast"):
-            continue
         audio_url = (art.get("audioUrl") or "").strip()
         if not audio_url.startswith(("http://", "https://")):
             continue
-        feed_title = (art.get("feedTitle") or "").strip()
-        if "hbr" not in feed_title.lower():
-            continue
+        feed_title = (art.get("feedTitle") or "").strip() or "Podcast"
         by_feed.setdefault(feed_title, []).append(art)
 
     for items in by_feed.values():
         items.sort(key=lambda x: int(x.get("pubTimeMs") or 0), reverse=True)
 
-    # Round-robin newest across HBR feeds (IdeaCast first) so all HBR shows get full coverage
+    # Round-robin newest across all audio feeds (non-HBR & HBR alike so every show gets coverage)
     ordered_feeds = sorted(
         by_feed.keys(),
         key=lambda f: (0 if "ideacast" in f.lower() else 1, f),
@@ -643,6 +786,32 @@ def select_hot_podcast_articles(articles: List[Dict[str, Any]], max_total: int =
     return selected
 
 
+def probe_audio_duration_sec(ffprobe_bin: Optional[str], input_path: str) -> float:
+    if not ffprobe_bin:
+        return 0.0
+    try:
+        res = subprocess.run(
+            [
+                ffprobe_bin,
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                input_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return float(res.stdout.strip())
+    except Exception:
+        pass
+    return 0.0
+
+
 def sync_hot_podcast_audio(
     articles: List[Dict[str, Any]],
     client: Any,
@@ -653,13 +822,14 @@ def sync_hot_podcast_audio(
     dry_run: bool,
     max_new_audio: int = 25,
 ) -> None:
-    """Transcode HBR podcast MP3s to 64kbps mono M4A and upload to COS media/audio/."""
-    selected = select_hot_podcast_articles(articles, max_total=100)
+    """Transcode ALL podcast/audio episodes to 48k/64k mono M4A (+faststart) and upload to COS media/audio/."""
+    selected = select_hot_podcast_articles(articles, max_total=200)
     if not selected:
-        print("Podcast Audio [COS]: no matching HBR episodes found.")
+        print("Podcast Audio [COS]: no matching podcast/audio episodes found.")
         return
 
     ffmpeg_bin = shutil.which("ffmpeg")
+    ffprobe_bin = shutil.which("ffprobe")
     if not ffmpeg_bin and not dry_run:
         print("WARN Podcast Audio [COS]: ffmpeg not installed, skipping transcoding.")
 
@@ -695,24 +865,21 @@ def sync_hot_podcast_audio(
     failed = 0
 
     def process_audio_job(job: Tuple[Dict[str, Any], str, str, str, str]) -> Tuple[str, Optional[str], Optional[str]]:
-        _, audio_url, _, obj_key, cos_url = job
+        item, audio_url, _, obj_key, cos_url = job
         if not ffmpeg_bin:
             return audio_url, None, "no ffmpeg"
-
-        raw_bytes: Optional[bytes] = None
-        for attempt in range(2):
-            raw_bytes = download_url_bytes(audio_url, max_bytes=150 * 1024 * 1024, timeout=60)
-            if raw_bytes and len(raw_bytes) >= 16384:
-                break
-            if attempt == 0:
-                time.sleep(1.0)
-        if not raw_bytes or len(raw_bytes) < 16384:
-            return audio_url, None, f"download failed/too small: {audio_url}"
 
         with tempfile.TemporaryDirectory() as tmpdir:
             in_path = os.path.join(tmpdir, "input.audio")
             out_path = os.path.join(tmpdir, "output.m4a")
-            Path(in_path).write_bytes(raw_bytes)
+            raw_size, dl_err = download_url_to_file(
+                audio_url, in_path, max_bytes=350 * 1024 * 1024, timeout=120
+            )
+            if raw_size < 16384 or not os.path.isfile(in_path):
+                return audio_url, None, f"download failed ({dl_err}): {audio_url}"
+
+            dur_sec = probe_audio_duration_sec(ffprobe_bin, in_path)
+            bitrate = "48k" if dur_sec > 5400 else "64k"
             cmd = [
                 ffmpeg_bin,
                 "-y",
@@ -728,12 +895,12 @@ def sync_hot_podcast_audio(
                 "-c:a",
                 "aac",
                 "-b:a",
-                "64k",
+                bitrate,
                 "-movflags",
                 "+faststart",
                 out_path,
             ]
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=360)
             if res.returncode != 0 or not os.path.isfile(out_path):
                 return audio_url, None, f"ffmpeg failed for {audio_url}: {res.stderr.strip()[:200]}"
             m4a_bytes = Path(out_path).read_bytes()
@@ -751,7 +918,7 @@ def sync_hot_podcast_audio(
         return (
             audio_url,
             cos_url,
-            f"UPLOADED AUDIO (COS): {obj_key} ({len(m4a_bytes) // 1024} KB vs {len(raw_bytes) // 1024} KB raw)",
+            f"UPLOADED AUDIO (COS {bitrate}): {item.get('feedTitle')} | {obj_key} ({len(m4a_bytes) // 1024} KB vs {raw_size // 1024} KB raw)",
         )
 
     if to_process and ffmpeg_bin:
