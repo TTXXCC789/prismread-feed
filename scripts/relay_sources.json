@@ -2,7 +2,7 @@
   "version": 1,
   "feedTitle": "PrismRead 文章中转",
   "groupName": "文章中转",
-  "maxTotalArticles": 600,
+  "maxTotalArticles": 790,
   "sources": [
     {
       "title": "HBR IdeaCast",
@@ -401,6 +401,238 @@
       "groupName": "播客",
       "xmlUrl": "https://feeds.megaphone.fm/hubermanlab",
       "htmlUrl": "https://www.hubermanlab.com/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "Fortune",
+      "groupName": "商业",
+      "xmlUrl": "https://fortune.com/feed/",
+      "htmlUrl": "https://fortune.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "TechCrunch",
+      "groupName": "科技",
+      "xmlUrl": "https://techcrunch.com/feed/",
+      "htmlUrl": "https://techcrunch.com/",
+      "maxItems": 10,
+      "fetchFullText": true
+    },
+    {
+      "title": "The Verge",
+      "groupName": "科技",
+      "xmlUrl": "https://www.theverge.com/rss/index.xml",
+      "htmlUrl": "https://www.theverge.com/",
+      "maxItems": 10,
+      "fetchFullText": true
+    },
+    {
+      "title": "Hacker News",
+      "groupName": "科技",
+      "xmlUrl": "https://hnrss.org/frontpage",
+      "htmlUrl": "https://news.ycombinator.com/",
+      "maxItems": 12,
+      "fetchFullText": false
+    },
+    {
+      "title": "Simon Willison's Weblog",
+      "groupName": "科技",
+      "xmlUrl": "https://simonwillison.net/atom/everything/",
+      "htmlUrl": "https://simonwillison.net/",
+      "maxItems": 10,
+      "fetchFullText": true
+    },
+    {
+      "title": "Wired",
+      "groupName": "科技",
+      "xmlUrl": "https://www.wired.com/feed/rss",
+      "htmlUrl": "https://www.wired.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Nature",
+      "groupName": "科技",
+      "xmlUrl": "https://www.nature.com/nature.rss",
+      "htmlUrl": "https://www.nature.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Science News",
+      "groupName": "科技",
+      "xmlUrl": "https://www.sciencenews.org/feed",
+      "htmlUrl": "https://www.sciencenews.org/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Phys.org",
+      "groupName": "科技",
+      "xmlUrl": "https://phys.org/rss-feed/",
+      "htmlUrl": "https://phys.org/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "The Gradient",
+      "groupName": "科技",
+      "xmlUrl": "https://thegradient.pub/rss/",
+      "htmlUrl": "https://thegradient.pub/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Greater Good Magazine",
+      "groupName": "心理",
+      "xmlUrl": "https://greatergood.berkeley.edu/rss",
+      "htmlUrl": "https://greatergood.berkeley.edu/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "NPR Health",
+      "groupName": "心理",
+      "xmlUrl": "https://feeds.npr.org/1128/rss.xml",
+      "htmlUrl": "https://www.npr.org/sections/health-shots/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "The Paris Review",
+      "groupName": "人文",
+      "xmlUrl": "https://www.theparisreview.org/blog/feed/",
+      "htmlUrl": "https://www.theparisreview.org/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "JSTOR Daily",
+      "groupName": "人文",
+      "xmlUrl": "https://daily.jstor.org/feed/",
+      "htmlUrl": "https://daily.jstor.org/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Longreads",
+      "groupName": "人文",
+      "xmlUrl": "https://longreads.com/feed/",
+      "htmlUrl": "https://longreads.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "The Millions",
+      "groupName": "人文",
+      "xmlUrl": "https://themillions.com/feed",
+      "htmlUrl": "https://themillions.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Our World in Data",
+      "groupName": "社会",
+      "xmlUrl": "https://ourworldindata.org/atom.xml",
+      "htmlUrl": "https://ourworldindata.org/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Pew Research Center",
+      "groupName": "社会",
+      "xmlUrl": "https://www.pewresearch.org/feed/",
+      "htmlUrl": "https://www.pewresearch.org/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Vox",
+      "groupName": "社会",
+      "xmlUrl": "https://www.vox.com/rss/index.xml",
+      "htmlUrl": "https://www.vox.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "BBC World News",
+      "groupName": "社会",
+      "xmlUrl": "https://feeds.bbci.co.uk/news/world/rss.xml",
+      "htmlUrl": "https://www.bbc.com/news/world",
+      "maxItems": 10,
+      "fetchFullText": true
+    },
+    {
+      "title": "Reasons to be Cheerful",
+      "groupName": "社会",
+      "xmlUrl": "https://reasonstobecheerful.world/feed/",
+      "htmlUrl": "https://reasonstobecheerful.world/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "NPR Up First",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.npr.org/510318/podcast.xml",
+      "htmlUrl": "https://www.npr.org/podcasts/510318/up-first",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "Planet Money",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.npr.org/510289/podcast.xml",
+      "htmlUrl": "https://www.npr.org/podcasts/510289/planet-money",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "TED Talks Daily",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.feedburner.com/TEDTalks_audio",
+      "htmlUrl": "https://www.ted.com/podcasts/ted-talks-daily",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "Hard Fork",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.simplecast.com/l2i9YnTd",
+      "htmlUrl": "https://www.nytimes.com/column/hard-fork",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "All-In Podcast",
+      "groupName": "播客",
+      "xmlUrl": "https://allinchamathjason.libsyn.com/rss",
+      "htmlUrl": "https://www.allinpodcast.co/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "The Rest Is History",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.megaphone.fm/GLT1412515089",
+      "htmlUrl": "https://www.restishistory.com/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "Freakonomics Radio",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.simplecast.com/Y8lFbOT4",
+      "htmlUrl": "https://freakonomics.com/series/freakonomics-radio/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "The Ezra Klein Show",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.simplecast.com/82FI35Px",
+      "htmlUrl": "https://www.nytimes.com/column/ezra-klein-podcast",
       "maxItems": 8,
       "fetchFullText": false
     }
