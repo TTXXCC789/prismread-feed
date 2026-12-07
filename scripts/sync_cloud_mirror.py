@@ -287,13 +287,14 @@ def ensure_cos_lifecycle(client: Any, bucket: str, prefix: str) -> None:
             "Expiration": {"Days": 30},
         },
         {
-            "ID": "prismread-audio-14d",
+            "ID": "prismread-audio-60d",
             "Filter": {"Prefix": cos_object_key(prefix, "media/audio/")},
             "Status": "Enabled",
-            "Expiration": {"Days": 14},
+            "Expiration": {"Days": 60},
         },
     ]
     desired_ids = {r["ID"] for r in desired_rules}
+    obsolete_ids = {"prismread-audio-14d"}
     existing_rules: List[Dict[str, Any]] = []
     try:
         current = client.get_bucket_lifecycle(Bucket=bucket)
@@ -320,11 +321,14 @@ def ensure_cos_lifecycle(client: Any, bucket: str, prefix: str) -> None:
         if cur_prefix != rule["Filter"]["Prefix"] or cur_days != str(rule["Expiration"]["Days"]) or cur_status != "Enabled":
             already_ok = False
             break
-    if already_ok:
+    if already_ok and not any(isinstance(r, dict) and r.get("ID") in obsolete_ids for r in existing_rules):
         print("COS Lifecycle rules already configured.")
         return
 
-    merged = [r for r in existing_rules if isinstance(r, dict) and r.get("ID") not in desired_ids]
+    merged = [
+        r for r in existing_rules
+        if isinstance(r, dict) and r.get("ID") not in desired_ids and r.get("ID") not in obsolete_ids
+    ]
     merged.extend(desired_rules)
     try:
         client.put_bucket_lifecycle(Bucket=bucket, LifecycleConfiguration={"Rule": merged})
@@ -594,8 +598,8 @@ def sync_media_images(
                 articles[idx]["contentHtml"] = str(soup)
 
 
-def select_hot_podcast_articles(articles: List[Dict[str, Any]], max_total: int = 12) -> List[Dict[str, Any]]:
-    """Pick hot HBR episodes: up to 4 HBR IdeaCast + up to 2 per other HBR podcast feed (capped at 12)."""
+def select_hot_podcast_articles(articles: List[Dict[str, Any]], max_total: int = 100) -> List[Dict[str, Any]]:
+    """Pick HBR podcast episodes across all HBR feeds (newest first, up to max_total)."""
     by_feed: Dict[str, List[Dict[str, Any]]] = {}
     for art in articles:
         if not art.get("isPodcast"):
@@ -608,31 +612,33 @@ def select_hot_podcast_articles(articles: List[Dict[str, Any]], max_total: int =
             continue
         by_feed.setdefault(feed_title, []).append(art)
 
-    for feed_title, items in by_feed.items():
+    for items in by_feed.values():
         items.sort(key=lambda x: int(x.get("pubTimeMs") or 0), reverse=True)
 
+    # Round-robin newest across HBR feeds (IdeaCast first) so all HBR shows get full coverage
+    ordered_feeds = sorted(
+        by_feed.keys(),
+        key=lambda f: (0 if "ideacast" in f.lower() else 1, f),
+    )
     selected: List[Dict[str, Any]] = []
     seen_audio: Set[str] = set()
-
-    # Priority 1: HBR IdeaCast (up to 4)
-    for feed_title, items in sorted(by_feed.items()):
-        if "ideacast" not in feed_title.lower():
-            continue
-        for item in items[:4]:
-            au = item["audioUrl"].strip()
-            if au not in seen_audio and len(selected) < max_total:
-                seen_audio.add(au)
-                selected.append(item)
-
-    # Priority 2: Other HBR podcast feeds (up to 2 each)
-    for feed_title, items in sorted(by_feed.items()):
-        if "ideacast" in feed_title.lower():
-            continue
-        for item in items[:2]:
-            au = item["audioUrl"].strip()
-            if au not in seen_audio and len(selected) < max_total:
-                seen_audio.add(au)
-                selected.append(item)
+    idx = 0
+    while len(selected) < max_total:
+        progressed = False
+        for feed_title in ordered_feeds:
+            items = by_feed[feed_title]
+            if idx < len(items):
+                progressed = True
+                item = items[idx]
+                au = item["audioUrl"].strip()
+                if au not in seen_audio:
+                    seen_audio.add(au)
+                    selected.append(item)
+                    if len(selected) >= max_total:
+                        break
+        if not progressed:
+            break
+        idx += 1
 
     return selected
 
@@ -645,9 +651,10 @@ def sync_hot_podcast_audio(
     public_base: str,
     existing_keys: Set[str],
     dry_run: bool,
+    max_new_audio: int = 25,
 ) -> None:
-    """Transcode hot HBR podcast MP3s to 64kbps mono M4A and upload to COS media/audio/."""
-    selected = select_hot_podcast_articles(articles, max_total=12)
+    """Transcode HBR podcast MP3s to 64kbps mono M4A and upload to COS media/audio/."""
+    selected = select_hot_podcast_articles(articles, max_total=100)
     if not selected:
         print("Podcast Audio [COS]: no matching HBR episodes found.")
         return
@@ -657,9 +664,8 @@ def sync_hot_podcast_audio(
         print("WARN Podcast Audio [COS]: ffmpeg not installed, skipping transcoding.")
 
     audio_map: Dict[str, str] = {}
+    pending_jobs: List[Tuple[Dict[str, Any], str, str, str, str]] = []
     reused = 0
-    uploaded = 0
-    failed = 0
 
     for item in selected:
         audio_url = item["audioUrl"].strip()
@@ -672,19 +678,36 @@ def sync_hot_podcast_audio(
             audio_map[audio_url] = cos_url
             reused += 1
             continue
+        pending_jobs.append((item, audio_url, rel_path, obj_key, cos_url))
 
-        if dry_run:
+    if dry_run:
+        for item, _, rel_path, _, _ in pending_jobs[:max_new_audio]:
             print(f"[DRY-RUN AUDIO] {item.get('feedTitle')} | {item.get('title','')[:45]} -> {rel_path}")
-            continue
+        print(
+            f"Podcast Audio [COS DRY-RUN]: total_selected={len(selected)}, reused={reused}, "
+            f"planned_new={min(len(pending_jobs), max_new_audio)}, deferred={max(0, len(pending_jobs) - max_new_audio)}"
+        )
+        return
 
+    to_process = pending_jobs[:max(0, max_new_audio)]
+    deferred = max(0, len(pending_jobs) - len(to_process))
+    uploaded = 0
+    failed = 0
+
+    def process_audio_job(job: Tuple[Dict[str, Any], str, str, str, str]) -> Tuple[str, Optional[str], Optional[str]]:
+        _, audio_url, _, obj_key, cos_url = job
         if not ffmpeg_bin:
-            continue
+            return audio_url, None, "no ffmpeg"
 
-        raw_bytes = download_url_bytes(audio_url, max_bytes=120 * 1024 * 1024, timeout=30)
+        raw_bytes: Optional[bytes] = None
+        for attempt in range(2):
+            raw_bytes = download_url_bytes(audio_url, max_bytes=150 * 1024 * 1024, timeout=60)
+            if raw_bytes and len(raw_bytes) >= 16384:
+                break
+            if attempt == 0:
+                time.sleep(1.0)
         if not raw_bytes or len(raw_bytes) < 16384:
-            failed += 1
-            print(f"WARN audio download failed/too small: {audio_url}")
-            continue
+            return audio_url, None, f"download failed/too small: {audio_url}"
 
         with tempfile.TemporaryDirectory() as tmpdir:
             in_path = os.path.join(tmpdir, "input.audio")
@@ -710,15 +733,12 @@ def sync_hot_podcast_audio(
                 "+faststart",
                 out_path,
             ]
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
             if res.returncode != 0 or not os.path.isfile(out_path):
-                failed += 1
-                print(f"WARN ffmpeg failed for {audio_url}: {res.stderr.strip()[:200]}")
-                continue
+                return audio_url, None, f"ffmpeg failed for {audio_url}: {res.stderr.strip()[:200]}"
             m4a_bytes = Path(out_path).read_bytes()
             if len(m4a_bytes) < 10240:
-                failed += 1
-                continue
+                return audio_url, None, f"transcoded output too small for {audio_url}"
 
         upload_bytes_cos(
             client,
@@ -726,14 +746,32 @@ def sync_hot_podcast_audio(
             obj_key,
             m4a_bytes,
             "audio/mp4",
-            "public, max-age=1209600",
+            "public, max-age=5184000",
         )
-        audio_map[audio_url] = cos_url
-        uploaded += 1
-        print(
-            f"UPLOADED AUDIO (COS): {obj_key} "
-            f"({len(m4a_bytes) // 1024} KB vs {len(raw_bytes) // 1024} KB raw)"
+        return (
+            audio_url,
+            cos_url,
+            f"UPLOADED AUDIO (COS): {obj_key} ({len(m4a_bytes) // 1024} KB vs {len(raw_bytes) // 1024} KB raw)",
         )
+
+    if to_process and ffmpeg_bin:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futs = [pool.submit(process_audio_job, job) for job in to_process]
+            for fut in as_completed(futs):
+                try:
+                    au, cos_url, msg = fut.result()
+                    if cos_url:
+                        audio_map[au] = cos_url
+                        uploaded += 1
+                        if msg:
+                            print(msg)
+                    else:
+                        failed += 1
+                        if msg:
+                            print(f"WARN {msg}")
+                except Exception as exc:
+                    failed += 1
+                    print(f"WARN audio job exception: {exc}")
 
     for art in articles:
         au = (art.get("audioUrl") or "").strip()
@@ -742,7 +780,10 @@ def sync_hot_podcast_audio(
         elif "cosAudioUrl" not in art:
             art["cosAudioUrl"] = ""
 
-    print(f"Podcast Audio [COS]: total_selected={len(selected)}, reused={reused}, uploaded={uploaded}, failed={failed}")
+    print(
+        f"Podcast Audio [COS]: total_selected={len(selected)}, reused={reused}, "
+        f"uploaded={uploaded}, failed={failed}, deferred={deferred}"
+    )
 
 
 def sync_article_html_blobs(
@@ -803,7 +844,7 @@ def sync_article_html_blobs(
     print(f"Article HTML [COS]: reused={reused}, uploaded={uploaded}")
 
 
-def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
+def sync_to_cos(repo_root: Path, dry_run: bool, max_new_audio: int = 25) -> None:
     configure_cos_no_proxy()
     cfg = resolve_cos_config(dry_run=dry_run)
     prefix = cfg["prefix"]
@@ -852,7 +893,16 @@ def sync_to_cos(repo_root: Path, dry_run: bool) -> None:
         payload_obj = json.loads(curated_path.read_text(encoding="utf-8"))
         articles = payload_obj.get("articles") or []
         sync_media_images(articles, client, cfg["bucket"], prefix, public_base, existing_keys, dry_run)
-        sync_hot_podcast_audio(articles, client, cfg["bucket"], prefix, public_base, existing_keys, dry_run)
+        sync_hot_podcast_audio(
+            articles,
+            client,
+            cfg["bucket"],
+            prefix,
+            public_base,
+            existing_keys,
+            dry_run,
+            max_new_audio=max_new_audio,
+        )
         sync_article_html_blobs(articles, client, cfg["bucket"], prefix, public_base, existing_keys, dry_run)
 
         rewritten_curated_bytes = json.dumps(payload_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -937,13 +987,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Sync PrismRead feed, media, audio, and books/ to OSS or COS.")
     parser.add_argument("--provider", choices=("oss", "cos"), required=True)
     parser.add_argument("--dry-run", action="store_true", help="Print planned uploads without calling cloud APIs.")
+    parser.add_argument(
+        "--max-new-audio",
+        type=int,
+        default=25,
+        help="Max newly transcoded podcast episodes per run (default: 25).",
+    )
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
     if args.provider == "oss":
         sync_to_oss(repo_root, args.dry_run)
     else:
-        sync_to_cos(repo_root, args.dry_run)
+        sync_to_cos(repo_root, args.dry_run, max_new_audio=args.max_new_audio)
 
 
 if __name__ == "__main__":
