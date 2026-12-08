@@ -2,7 +2,7 @@ name: Update Curated Feed & Cloud Mirror
 
 on:
   schedule:
-    # 每 6 小时自动抓取并更新文章 JSON
+    # 每 4 小时自动抓取并更新文章 JSON
     - cron: '17 */4 * * *'
   push:
     branches: [main]
