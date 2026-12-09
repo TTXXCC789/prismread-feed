@@ -2,7 +2,7 @@
   "version": 1,
   "feedTitle": "PrismRead 文章中转",
   "groupName": "文章中转",
-  "maxTotalArticles": 790,
+  "maxTotalArticles": 1100,
   "sources": [
     {
       "title": "HBR IdeaCast",
@@ -615,7 +615,7 @@
     {
       "title": "The Rest Is History",
       "groupName": "播客",
-      "xmlUrl": "https://feeds.megaphone.fm/GLT1412515089",
+      "xmlUrl": "https://feeds.megaphone.fm/GLT4787413333",
       "htmlUrl": "https://www.restishistory.com/",
       "maxItems": 8,
       "fetchFullText": false
@@ -633,6 +633,94 @@
       "groupName": "播客",
       "xmlUrl": "https://feeds.simplecast.com/82FI35Px",
       "htmlUrl": "https://www.nytimes.com/column/ezra-klein-podcast",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "bioGraphic",
+      "groupName": "地理",
+      "xmlUrl": "https://www.biographic.com/feed/",
+      "htmlUrl": "https://www.biographic.com/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "Atlas Obscura",
+      "groupName": "地理",
+      "xmlUrl": "https://www.atlasobscura.com/feeds/latest",
+      "htmlUrl": "https://www.atlasobscura.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Anthropocene Magazine",
+      "groupName": "地理",
+      "xmlUrl": "https://www.anthropocenemagazine.org/feed/",
+      "htmlUrl": "https://www.anthropocenemagazine.org/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Outside Online",
+      "groupName": "地理",
+      "xmlUrl": "https://www.outsideonline.com/feed/",
+      "htmlUrl": "https://www.outsideonline.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Colossal",
+      "groupName": "地理",
+      "xmlUrl": "https://www.thisiscolossal.com/feed/",
+      "htmlUrl": "https://www.thisiscolossal.com/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "Kellogg Insight",
+      "groupName": "商业",
+      "xmlUrl": "https://insight.kellogg.northwestern.edu/feed/rss",
+      "htmlUrl": "https://insight.kellogg.northwestern.edu/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Irrational Exuberance",
+      "groupName": "商业",
+      "xmlUrl": "https://lethain.com/feeds/",
+      "htmlUrl": "https://lethain.com/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "Commoncog",
+      "groupName": "商业",
+      "xmlUrl": "https://commoncog.com/rss/",
+      "htmlUrl": "https://commoncog.com/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "Collaborative Fund",
+      "groupName": "商业",
+      "xmlUrl": "https://feeds.feedburner.com/collabfund",
+      "htmlUrl": "https://collabfund.com/blog/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Scott H Young",
+      "groupName": "心理",
+      "xmlUrl": "https://www.scotthyoung.com/blog/feed/",
+      "htmlUrl": "https://www.scotthyoung.com/blog/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "More To That",
+      "groupName": "人文",
+      "xmlUrl": "https://moretothat.com/feed/",
+      "htmlUrl": "https://moretothat.com/",
       "maxItems": 8,
       "fetchFullText": false
     }

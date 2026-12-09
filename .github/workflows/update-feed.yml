@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - 'books/**'
+      - 'scripts/relay_sources.json'
       - 'scripts/sync_cloud_mirror.py'
       - 'scripts/sync_curated_relay.py'
       - '.github/workflows/update-feed.yml'
@@ -98,4 +99,4 @@ jobs:
             exit 0
           fi
           python -m pip install cos-python-sdk-v5
-          python3 scripts/sync_cloud_mirror.py --provider cos --max-new-audio 60
+          python3 scripts/sync_cloud_mirror.py --provider cos --max-new-audio 60 --max-new-snapshots 60

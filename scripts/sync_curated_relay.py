@@ -60,6 +60,10 @@ NON_IMAGE_MEDIA_RE = re.compile(
     r"\.(mp3|m4a|aac|ogg|wav|flac|mp4|mov|webm|m3u8)(\?.*)?$",
     re.IGNORECASE,
 )
+AUDIO_EXT_RE = re.compile(
+    r"\.(mp3|m4a|aac|ogg|opus|wav|flac)(?:[?#].*)?$",
+    re.IGNORECASE,
+)
 WORD_TOKEN_RE = re.compile(r"[A-Za-z0-9'’-]+")
 
 
@@ -140,6 +144,26 @@ def resolve_url(raw_url: str, base_url: str) -> str:
         return urllib.parse.urljoin(base_url, trimmed)
     except Exception:
         return ""
+
+
+def upgrade_image_url(url: str) -> str:
+    return url or ""
+
+
+def extract_same_host_link_from_html(raw_html: str, base_url: str) -> str:
+    if not raw_html or not base_url:
+        return ""
+    host = urllib.parse.urlparse(base_url).netloc.lower().removeprefix("www.")
+    if not host:
+        return ""
+    for cand in re.findall(r"https?://[^\s\"'<>\\\u2060]+", html.unescape(raw_html)):
+        clean = cand.rstrip(".,;:)")
+        if NON_IMAGE_MEDIA_RE.search(clean):
+            continue
+        c_host = urllib.parse.urlparse(clean).netloc.lower().removeprefix("www.")
+        if c_host == host or c_host.endswith("." + host):
+            return clean
+    return ""
 
 
 def is_valid_image_url(url: str, img_tag: Tag | None = None) -> bool:
@@ -382,7 +406,9 @@ def parse_feed_items(source: dict[str, Any], xml_text: str) -> list[dict[str, An
                 href = (link_el.attrib.get("href") or "").strip()
                 ltype = (link_el.attrib.get("type") or "").lower()
                 if rel == "enclosure":
-                    if ltype.startswith("audio/") or NON_IMAGE_MEDIA_RE.search(href):
+                    if ltype.startswith("audio/") or (
+                        not ltype.startswith("video/") and AUDIO_EXT_RE.search(href)
+                    ):
                         audio_url = audio_url or resolve_url(href, base_url)
                         is_podcast = True
                     elif ltype.startswith("image/") and not item_image:
@@ -400,7 +426,9 @@ def parse_feed_items(source: dict[str, Any], xml_text: str) -> list[dict[str, An
             for enc in find_children_by_local(item, "enclosure"):
                 enc_url = (enc.attrib.get("url") or "").strip()
                 enc_type = (enc.attrib.get("type") or "").lower()
-                if enc_type.startswith("audio/") or NON_IMAGE_MEDIA_RE.search(enc_url):
+                if enc_type.startswith("audio/") or (
+                    not enc_type.startswith("video/") and AUDIO_EXT_RE.search(enc_url)
+                ):
                     audio_url = audio_url or resolve_url(enc_url, base_url)
                     is_podcast = True
                 elif enc_type.startswith("image/") and not item_image:
@@ -417,7 +445,9 @@ def parse_feed_items(source: dict[str, Any], xml_text: str) -> list[dict[str, An
             if ln in ("thumbnail", "content") and "media" in child.tag.lower():
                 m_url = (child.attrib.get("url") or "").strip()
                 m_type = (child.attrib.get("type") or "").lower()
-                if m_type.startswith("audio/") or NON_IMAGE_MEDIA_RE.search(m_url):
+                if m_type.startswith("audio/") or (
+                    not m_type.startswith("video/") and AUDIO_EXT_RE.search(m_url)
+                ):
                     audio_url = audio_url or resolve_url(m_url, base_url)
                     is_podcast = True
                 elif not item_image and m_url:
@@ -431,6 +461,8 @@ def parse_feed_items(source: dict[str, Any], xml_text: str) -> list[dict[str, An
                     if cand and is_valid_image_url(cand):
                         item_image = cand
 
+        if not link:
+            link = extract_same_host_link_from_html(raw_content or raw_summary, base_url)
         if not link and audio_url:
             link = audio_url
 
@@ -464,7 +496,7 @@ def parse_feed_items(source: dict[str, Any], xml_text: str) -> list[dict[str, An
         if not cleaned_html and summary_plain:
             cleaned_html = f"<p>{html.escape(summary_plain)}</p>"
 
-        final_image = item_image or first_body_img or channel_artwork
+        final_image = upgrade_image_url(item_image or first_body_img or channel_artwork)
         pub_date_text, pub_time_ms = parse_pub_date(raw_date)
 
         parsed_articles.append(
@@ -636,6 +668,7 @@ def main() -> int:
         entry["hasContent"] = bool((item.get("contentHtml") or "").strip())
         entry["contentUrl"] = item.get("contentUrl", "")
         entry["cosAudioUrl"] = item.get("cosAudioUrl", "")
+        entry["snapshotUrl"] = item.get("snapshotUrl", "")
         index_articles.append(entry)
 
     sources_meta = []
