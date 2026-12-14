@@ -1279,7 +1279,7 @@ def sync_to_cos(
             "Region": cfg["region"],
             "SecretId": secret_id,
             "SecretKey": secret_key,
-            "Timeout": 35,
+            "Timeout": 25,
         }
         if cfg.get("upload_endpoint"):
             cos_cfg_kwargs["Endpoint"] = cfg["upload_endpoint"]
@@ -1456,21 +1456,46 @@ def sync_to_cos(
                     pass
 
         is_critical = rel_path in CRITICAL_ROOT_FILES
-        upload_bytes_cos(
-            client,
-            cfg["bucket"],
-            object_key,
-            payload,
-            ctype,
-            cache_ctrl,
-            content_encoding=content_encoding,
-            sha256=sha256,
-            max_attempts=3 if is_critical else 2,
-            deadline=None,
-            part_retries=4 if is_critical else 2,
-        )
-        log(f"UPLOADED (COS): {object_key} ({len(payload)} bytes)", run_start)
-        uploaded += 1
+        if rel_path == "curated_articles.json":
+            file_deadline: Optional[float] = time.monotonic() + 180.0
+            try:
+                upload_bytes_cos(
+                    client,
+                    cfg["bucket"],
+                    object_key,
+                    payload,
+                    ctype,
+                    cache_ctrl,
+                    content_encoding=content_encoding,
+                    sha256=sha256,
+                    max_attempts=2,
+                    deadline=file_deadline,
+                    part_retries=2,
+                )
+                log(f"UPLOADED (COS): {object_key} ({len(payload)} bytes)", run_start)
+                uploaded += 1
+            except Exception as exc:
+                log(
+                    f"WARN Stage 5: {object_key} upload skipped/deferred after error "
+                    f"(index.json & articles/ already updated): {exc}",
+                    run_start,
+                )
+        else:
+            upload_bytes_cos(
+                client,
+                cfg["bucket"],
+                object_key,
+                payload,
+                ctype,
+                cache_ctrl,
+                content_encoding=content_encoding,
+                sha256=sha256,
+                max_attempts=3 if is_critical else 2,
+                deadline=(time.monotonic() + 120.0) if is_critical else None,
+                part_retries=3 if is_critical else 2,
+            )
+            log(f"UPLOADED (COS): {object_key} ({len(payload)} bytes)", run_start)
+            uploaded += 1
 
     log(f"Summary [COS]: uploaded={uploaded}, skipped={skipped}", run_start)
     log(f"Index URL: {public_base}/index.json")
