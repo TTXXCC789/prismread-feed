@@ -495,64 +495,6 @@ def upload_bytes_cos(
         raise last_err
 
 
-def download_url_bytes(
-    url: str, max_bytes: int, timeout: int = 12, referer: str = "", attempts: int = 2
-) -> Optional[bytes]:
-    headers = {"User-Agent": DEFAULT_UA, "Accept": "*/*"}
-    if referer:
-        headers["Referer"] = referer
-    for attempt in range(max(1, attempts)):
-        try:
-            import requests  # type: ignore
-
-            dl_end = time.monotonic() + max(timeout * 2, 20)
-            with requests.get(
-                url,
-                headers=headers,
-                timeout=timeout,
-                stream=True,
-                allow_redirects=True,
-            ) as resp:
-                if resp.status_code != 200:
-                    if attempt + 1 < attempts:
-                        time.sleep(0.5)
-                        continue
-                    return None
-                chunks: List[bytes] = []
-                total = 0
-                for chunk in resp.iter_content(chunk_size=32768):
-                    if time.monotonic() > dl_end:
-                        return None
-                    if not chunk:
-                        continue
-                    total += len(chunk)
-                    if total > max_bytes:
-                        return None
-                    chunks.append(chunk)
-                return b"".join(chunks)
-        except ImportError:
-            try:
-                req = Request(url, headers=headers)
-                with urlopen(req, timeout=timeout) as r:
-                    if getattr(r, "status", 200) != 200:
-                        return None
-                    data = r.read(max_bytes + 1)
-                    if len(data) > max_bytes:
-                        return None
-                    return data
-            except Exception:
-                if attempt + 1 < attempts:
-                    time.sleep(0.5)
-                    continue
-                return None
-        except Exception:
-            if attempt + 1 < attempts:
-                time.sleep(0.5)
-                continue
-            return None
-    return None
-
-
 _TRACKING_PREFIX_RES = [
     re.compile(r"^(?:https?:/+)?pdst\.fm/e/", re.IGNORECASE),
     re.compile(r"^(?:https?:/+)?chrt\.fm/track/[^/]+/", re.IGNORECASE),
@@ -699,204 +641,6 @@ def download_url_to_file(
                         time.sleep(1.0)
                         continue
     return 0, last_err
-
-
-def transcode_image_to_webp(
-    raw_bytes: bytes, max_width: int, max_height: int, quality: int = 75, min_dim: int = 48
-) -> Optional[bytes]:
-    try:
-        from PIL import Image, ImageOps  # type: ignore
-    except ImportError:
-        return None
-    try:
-        with Image.open(io.BytesIO(raw_bytes)) as img:
-            if img.width < min_dim or img.height < min_dim:
-                return None
-            img = ImageOps.exif_transpose(img)
-            if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
-                img = img.convert("RGBA")
-            elif img.mode != "RGB":
-                img = img.convert("RGB")
-            img.thumbnail((max_width, max_height), Image.Resampling.LANCZOS)
-            out = io.BytesIO()
-            img.save(out, format="WEBP", quality=quality, method=4)
-            data = out.getvalue()
-            return data if len(data) > 64 else None
-    except Exception:
-        return None
-
-
-def sync_media_images(
-    articles: List[Dict[str, Any]],
-    client: Any,
-    bucket: str,
-    prefix: str,
-    public_base: str,
-    existing_keys: Set[str],
-    dry_run: bool,
-    deadline: Optional[float] = None,
-) -> None:
-    """Transcode deduplicated cover & body images to WebP and rewrite URLs in-memory."""
-    cover_candidates: Dict[str, str] = {}  # orig_url -> rel_path
-    for art in articles:
-        u = (art.get("imageUrl") or "").strip()
-        if not u.startswith(("http://", "https://")) or u.startswith(public_base):
-            continue
-        if u not in cover_candidates:
-            h = hashlib.sha256(u.encode("utf-8")).hexdigest()[:16]
-            cover_candidates[u] = f"media/covers/{h}.webp"
-
-    body_candidates: Dict[str, str] = {}
-    parsed_soups: Dict[int, Any] = {}
-    bs_cls = None
-    try:
-        from bs4 import BeautifulSoup  # type: ignore
-
-        bs_cls = BeautifulSoup
-    except ImportError:
-        bs_cls = None
-
-    if bs_cls is not None:
-        for idx, art in enumerate(articles):
-            html = art.get("contentHtml") or ""
-            if not html or "<img" not in html.lower():
-                continue
-            try:
-                soup = bs_cls(html, "lxml")
-            except Exception:
-                soup = bs_cls(html, "html.parser")
-            imgs = soup.find_all("img")
-            if not imgs:
-                continue
-            picked = 0
-            for img in imgs:
-                img["loading"] = "lazy"
-                src = (img.get("src") or "").strip()
-                if not src.startswith(("http://", "https://")) or src.startswith(public_base):
-                    continue
-                if picked >= 12:
-                    continue
-                picked += 1
-                if src not in body_candidates and src not in cover_candidates:
-                    h = hashlib.sha256(src.encode("utf-8")).hexdigest()[:16]
-                    body_candidates[src] = f"media/img/{h}.webp"
-            parsed_soups[idx] = soup
-
-    all_image_jobs: List[Tuple[str, str, int, int, str]] = []
-    url_to_cos: Dict[str, str] = {}
-    url_referer: Dict[str, str] = {}
-    for art in articles:
-        link = (art.get("link") or "").strip()
-        if not link.startswith(("http://", "https://")):
-            continue
-        parsed_link = urlparse(link)
-        ref = f"{parsed_link.scheme}://{parsed_link.netloc}/" if parsed_link.netloc else ""
-        cov = (art.get("imageUrl") or "").strip()
-        if cov and cov not in url_referer and ref:
-            url_referer[cov] = ref
-
-    for orig_url, rel_path in cover_candidates.items():
-        obj_key = cos_object_key(prefix, rel_path)
-        cos_url = f"{public_base}/{rel_path}"
-        if obj_key in existing_keys:
-            url_to_cos[orig_url] = cos_url
-        else:
-            parsed_u = urlparse(orig_url)
-            fallback_ref = f"{parsed_u.scheme}://{parsed_u.netloc}/" if parsed_u.netloc else ""
-            all_image_jobs.append((orig_url, rel_path, 600, 600, url_referer.get(orig_url, fallback_ref)))
-
-    for orig_url, rel_path in body_candidates.items():
-        obj_key = cos_object_key(prefix, rel_path)
-        cos_url = f"{public_base}/{rel_path}"
-        if obj_key in existing_keys:
-            url_to_cos[orig_url] = cos_url
-        else:
-            parsed_u = urlparse(orig_url)
-            fallback_ref = f"{parsed_u.scheme}://{parsed_u.netloc}/" if parsed_u.netloc else ""
-            all_image_jobs.append((orig_url, rel_path, 800, 1600, fallback_ref))
-
-    if dry_run:
-        for orig_url, rel_path, mw, _, _ in all_image_jobs[:15]:
-            print(f"[DRY-RUN IMG] {mw}px WebP {orig_url[:70]} -> {rel_path}")
-        print(
-            f"[DRY-RUN IMG] covers={len(cover_candidates)}, bodyImgs={len(body_candidates)}, "
-            f"toProcess={len(all_image_jobs)}"
-        )
-        return
-
-    reused = (len(cover_candidates) + len(body_candidates)) - len(all_image_jobs)
-    uploaded_cnt = 0
-    failed_cnt = 0
-    deferred_cnt = 0
-
-    def process_one(job: Tuple[str, str, int, int, str]) -> Tuple[str, Optional[str], str]:
-        if _budget_exceeded(deadline):
-            return job[0], None, "deferred"
-        orig_url, rel_path, max_w, max_h, ref = job
-        raw = download_url_bytes(orig_url, max_bytes=8 * 1024 * 1024, timeout=12, referer=ref)
-        if not raw and ref and not _budget_exceeded(deadline):
-            raw = download_url_bytes(orig_url, max_bytes=8 * 1024 * 1024, timeout=12, referer="")
-        if not raw:
-            return orig_url, None, "failed"
-        if _budget_exceeded(deadline):
-            return orig_url, None, "deferred"
-        webp_bytes = transcode_image_to_webp(raw, max_w, max_h, quality=75, min_dim=48)
-        if not webp_bytes:
-            return orig_url, None, "failed"
-        if _budget_exceeded(deadline):
-            return orig_url, None, "deferred"
-        obj_key = cos_object_key(prefix, rel_path)
-        upload_bytes_cos(
-            client,
-            bucket,
-            obj_key,
-            webp_bytes,
-            "image/webp",
-            "public, max-age=2592000",
-            max_attempts=2,
-            deadline=deadline,
-        )
-        return orig_url, f"{public_base}/{rel_path}", "uploaded"
-
-    if all_image_jobs:
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            futs = [pool.submit(process_one, job) for job in all_image_jobs]
-            for fut in as_completed(futs):
-                try:
-                    orig_url, cos_url, st = fut.result()
-                    if cos_url:
-                        url_to_cos[orig_url] = cos_url
-                        uploaded_cnt += 1
-                    elif st == "deferred":
-                        deferred_cnt += 1
-                    else:
-                        failed_cnt += 1
-                except Exception:
-                    failed_cnt += 1
-
-    log(f"Images [COS]: reused={reused}, uploaded={uploaded_cnt}, skipped/failed={failed_cnt}, deferred={deferred_cnt}")
-
-    for art in articles:
-        orig = (art.get("imageUrl") or "").strip()
-        if orig in url_to_cos:
-            art["imageUrl"] = url_to_cos[orig]
-
-    for idx, soup in parsed_soups.items():
-        changed = False
-        for img in soup.find_all("img"):
-            if img.get("loading") != "lazy":
-                img["loading"] = "lazy"
-                changed = True
-            src = (img.get("src") or "").strip()
-            mapped = url_to_cos.get(src)
-            if mapped and mapped != src:
-                img["src"] = mapped
-                changed = True
-        if changed:
-            if soup.body is not None:
-                articles[idx]["contentHtml"] = soup.body.decode_contents()
-            else:
-                articles[idx]["contentHtml"] = str(soup)
 
 
 def select_hot_podcast_articles(articles: List[Dict[str, Any]], max_total: int = 350) -> List[Dict[str, Any]]:
@@ -1162,86 +906,6 @@ def sync_hot_podcast_audio(
     )
 
 
-def sync_article_html_blobs(
-    articles: List[Dict[str, Any]],
-    client: Any,
-    bucket: str,
-    prefix: str,
-    public_base: str,
-    existing_keys: Set[str],
-    dry_run: bool,
-    deadline: Optional[float] = None,
-) -> None:
-    """Upload gzipped per-article HTML to articles/<guid20>.html and set contentUrl/hasContent."""
-    jobs: List[Tuple[Dict[str, Any], str, str, bytes]] = []
-    reused = 0
-    for art in articles:
-        html = (art.get("contentHtml") or "").strip()
-        if not html:
-            art["hasContent"] = False
-            art["contentUrl"] = ""
-            continue
-        guid_seed = (art.get("guid") or art.get("link") or art.get("title") or "").encode("utf-8")
-        guid20 = hashlib.sha256(guid_seed).hexdigest()[:20]
-        rel_path = f"articles/{guid20}.html"
-        obj_key = cos_object_key(prefix, rel_path)
-        content_url = f"{public_base}/{rel_path}"
-        if obj_key in existing_keys:
-            art["hasContent"] = True
-            art["contentUrl"] = content_url
-            reused += 1
-            continue
-        art["hasContent"] = False
-        art["contentUrl"] = ""
-        gz = gzip.compress(html.encode("utf-8"), compresslevel=6)
-        jobs.append((art, obj_key, content_url, gz))
-
-    if dry_run:
-        print(f"[DRY-RUN HTML] articles_with_html={reused + len(jobs)}, toUpload={len(jobs)}")
-        return
-
-    uploaded = 0
-    failed = 0
-    deferred = 0
-
-    def upload_one(job: Tuple[Dict[str, Any], str, str, bytes]) -> Tuple[Dict[str, Any], Optional[str], str]:
-        art, obj_key, content_url, gz = job
-        if _budget_exceeded(deadline):
-            return art, None, "deferred"
-        upload_bytes_cos(
-            client,
-            bucket,
-            obj_key,
-            gz,
-            "text/html; charset=utf-8",
-            "public, max-age=86400",
-            content_encoding="gzip",
-            max_attempts=2,
-            deadline=deadline,
-        )
-        return art, content_url, "uploaded"
-
-    if jobs:
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            futs = [pool.submit(upload_one, job) for job in jobs]
-            for fut in as_completed(futs):
-                try:
-                    art, content_url, st = fut.result()
-                    if content_url:
-                        art["hasContent"] = True
-                        art["contentUrl"] = content_url
-                        uploaded += 1
-                    elif st == "deferred":
-                        deferred += 1
-                    else:
-                        failed += 1
-                except Exception as exc:
-                    failed += 1
-                    log(f"WARN article HTML upload exception: {exc}")
-
-    log(f"Article HTML [COS]: reused={reused}, uploaded={uploaded}, failed={failed}, deferred={deferred}")
-
-
 def sync_to_cos(
     repo_root: Path,
     dry_run: bool,
@@ -1303,14 +967,12 @@ def sync_to_cos(
 
         log("Stage 0: ensure lifecycle & list existing COS keys...", run_start)
         ensure_cos_lifecycle(client, cfg["bucket"], prefix)
-        media_prefix = cos_object_key(prefix, "media/")
-        articles_prefix = cos_object_key(prefix, "articles/")
+        audio_prefix = cos_object_key(prefix, "media/audio/")
         books_prefix = cos_object_key(prefix, "books/")
-        existing_keys.update(list_existing_keys(client, cfg["bucket"], media_prefix))
-        existing_keys.update(list_existing_keys(client, cfg["bucket"], articles_prefix))
+        existing_keys.update(list_existing_keys(client, cfg["bucket"], audio_prefix))
         existing_books_sizes = list_existing_keys_with_size(client, cfg["bucket"], books_prefix)
         log(
-            f"Existing COS cache objects: media/articles={len(existing_keys)}, "
+            f"Existing COS cache objects: media/audio={len(existing_keys)}, "
             f"books={len(existing_books_sizes)}",
             run_start,
         )
@@ -1323,17 +985,6 @@ def sync_to_cos(
     if curated_path.is_file():
         payload_obj = json.loads(curated_path.read_text(encoding="utf-8"))
         articles = payload_obj.get("articles") or []
-        log("Stage 1: sync_media_images...", run_start)
-        sync_media_images(
-            articles,
-            client,
-            cfg["bucket"],
-            prefix,
-            public_base,
-            existing_keys,
-            dry_run,
-            deadline=stage_deadline(150.0),
-        )
         log("Stage 2: sync_hot_podcast_audio...", run_start)
         sync_hot_podcast_audio(
             articles,
@@ -1346,26 +997,19 @@ def sync_to_cos(
             max_new_audio=max_new_audio,
             deadline=stage_deadline(240.0),
         )
-        log("Stage 3: sync_article_html_blobs...", run_start)
-        sync_article_html_blobs(
-            articles,
-            client,
-            cfg["bucket"],
-            prefix,
-            public_base,
-            existing_keys,
-            dry_run,
-            deadline=stage_deadline(150.0),
-        )
+
+        for item in articles:
+            item.pop("snapshotUrl", None)
+            item["hasContent"] = False
+            item["contentUrl"] = ""
 
         rewritten_curated_bytes = json.dumps(payload_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
         index_articles = []
         for item in articles:
-            item.pop("snapshotUrl", None)
             entry = {k: v for k, v in item.items() if k != "contentHtml"}
-            entry["hasContent"] = bool(item.get("hasContent"))
-            entry["contentUrl"] = item.get("contentUrl", "")
+            entry["hasContent"] = False
+            entry["contentUrl"] = ""
             entry["cosAudioUrl"] = item.get("cosAudioUrl", "")
             index_articles.append(entry)
         sources_meta = []
