@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -23,6 +24,18 @@ from urllib.request import Request, urlopen
 
 
 FEED_ROOT_FILES = ("index.json", "curated_articles.json", "manifest.json", "index.html")
+CRITICAL_ROOT_FILES = set(FEED_ROOT_FILES) | {"books/catalog.json"}
+
+
+def log(msg: str, t_start: Optional[float] = None) -> None:
+    if t_start is not None:
+        print(f"[+{time.monotonic() - t_start:.1f}s] {msg}", flush=True)
+    else:
+        print(msg, flush=True)
+
+
+def _budget_exceeded(deadline: Optional[float]) -> bool:
+    return deadline is not None and time.monotonic() >= deadline
 GZIP_FILES = {"index.json", "curated_articles.json"}
 DEFAULT_UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -248,9 +261,9 @@ def cos_object_key(prefix: str, rel_path: str) -> str:
     return f"{prefix}/{clean}" if prefix else clean
 
 
-def list_existing_keys(client: Any, bucket: str, list_prefix: str) -> Set[str]:
-    """List all existing keys under list_prefix in O(N/1000) API calls."""
-    existing: Set[str] = set()
+def list_existing_keys_with_size(client: Any, bucket: str, list_prefix: str) -> Dict[str, int]:
+    """List all existing keys and their sizes under list_prefix in O(N/1000) API calls."""
+    existing: Dict[str, int] = {}
     marker = ""
     while True:
         kwargs: Dict[str, Any] = {"Bucket": bucket, "Prefix": list_prefix, "MaxKeys": 1000}
@@ -260,7 +273,10 @@ def list_existing_keys(client: Any, bucket: str, list_prefix: str) -> Set[str]:
         for item in resp.get("Contents") or []:
             key = item.get("Key")
             if key:
-                existing.add(key)
+                try:
+                    existing[key] = int(item.get("Size") or 0)
+                except (TypeError, ValueError):
+                    existing[key] = 0
         is_truncated = str(resp.get("IsTruncated", "false")).lower() == "true"
         if not is_truncated:
             break
@@ -269,6 +285,11 @@ def list_existing_keys(client: Any, bucket: str, list_prefix: str) -> Set[str]:
             break
         marker = next_marker
     return existing
+
+
+def list_existing_keys(client: Any, bucket: str, list_prefix: str) -> Set[str]:
+    """List all existing keys under list_prefix in O(N/1000) API calls."""
+    return set(list_existing_keys_with_size(client, bucket, list_prefix).keys())
 
 
 def ensure_cos_lifecycle(client: Any, bucket: str, prefix: str) -> None:
@@ -358,6 +379,7 @@ def upload_bytes_cos(
     cache_ctrl: str,
     content_encoding: Optional[str] = None,
     sha256: Optional[str] = None,
+    max_attempts: int = 2,
 ) -> None:
     extra_cos_kwargs: Dict[str, Any] = {
         "ContentType": ctype,
@@ -368,10 +390,15 @@ def upload_bytes_cos(
     if content_encoding:
         extra_cos_kwargs["ContentEncoding"] = content_encoding
 
+    attempts = max(1, max_attempts)
     last_err: Optional[Exception] = None
-    for attempt in range(1, 3):
+    multipart_failed = False
+    for attempt in range(1, attempts + 1):
         try:
-            if len(payload) > 1_000_000:
+            use_single_put = len(payload) <= 8_000_000 or (
+                attempt == attempts and multipart_failed and len(payload) <= 50_000_000
+            )
+            if not use_single_put:
                 with tempfile.NamedTemporaryFile(delete=False) as tf:
                     tf.write(payload)
                     tmp_path = tf.name
@@ -380,10 +407,13 @@ def upload_bytes_cos(
                         Bucket=bucket,
                         Key=object_key,
                         LocalFilePath=tmp_path,
-                        PartSize=2,
-                        MAXThread=3,
+                        PartSize=1,
+                        MAXThread=2,
                         **extra_cos_kwargs,
                     )
+                except Exception:
+                    multipart_failed = True
+                    raise
                 finally:
                     if os.path.exists(tmp_path):
                         os.unlink(tmp_path)
@@ -397,8 +427,9 @@ def upload_bytes_cos(
             return
         except Exception as exc:
             last_err = exc
-            print(f"WARN COS upload attempt {attempt}/2 failed for {object_key}: {exc}")
-            time.sleep(attempt * 2)
+            log(f"WARN COS upload attempt {attempt}/{attempts} failed for {object_key}: {exc}")
+            if attempt < attempts:
+                time.sleep(min(8, attempt * 2))
     if last_err is not None:
         raise last_err
 
@@ -413,28 +444,31 @@ def download_url_bytes(
         try:
             import requests  # type: ignore
 
-            resp = requests.get(
+            dl_end = time.monotonic() + max(timeout * 2, 20)
+            with requests.get(
                 url,
                 headers=headers,
                 timeout=timeout,
                 stream=True,
                 allow_redirects=True,
-            )
-            if resp.status_code != 200:
-                if attempt + 1 < attempts:
-                    time.sleep(0.5)
-                    continue
-                return None
-            chunks: List[bytes] = []
-            total = 0
-            for chunk in resp.iter_content(chunk_size=32768):
-                if not chunk:
-                    continue
-                total += len(chunk)
-                if total > max_bytes:
+            ) as resp:
+                if resp.status_code != 200:
+                    if attempt + 1 < attempts:
+                        time.sleep(0.5)
+                        continue
                     return None
-                chunks.append(chunk)
-            return b"".join(chunks)
+                chunks: List[bytes] = []
+                total = 0
+                for chunk in resp.iter_content(chunk_size=32768):
+                    if time.monotonic() > dl_end:
+                        return None
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > max_bytes:
+                        return None
+                    chunks.append(chunk)
+                return b"".join(chunks)
         except ImportError:
             try:
                 req = Request(url, headers=headers)
@@ -494,40 +528,63 @@ def strip_tracking_prefixes(raw_url: str) -> str:
 
 
 def download_url_to_file(
-    url: str, dest_path: str, max_bytes: int = 350 * 1024 * 1024, timeout: int = 120
+    url: str,
+    dest_path: str,
+    max_bytes: int = 350 * 1024 * 1024,
+    timeout: int = 90,
+    deadline: Optional[float] = None,
 ) -> Tuple[int, str]:
-    """Stream-download large podcast audio directly to disk (with tracker-stripping & direct no-proxy fallback)."""
+    """Stream-download large podcast audio directly to disk (with tracker-stripping & optional no-proxy fallback)."""
     headers = {"User-Agent": DEFAULT_UA, "Accept": "*/*"}
     stripped = strip_tracking_prefixes(url)
     candidates = [url]
     if stripped and stripped != url:
         candidates.append(stripped)
 
+    has_proxy_env = any(
+        os.environ.get(k, "").strip() for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")
+    )
+    proxy_modes: List[Optional[Dict[str, Optional[str]]]] = (
+        [None, {"http": None, "https": None}] if has_proxy_env else [None]
+    )
+
     last_err = ""
-    proxy_modes: List[Optional[Dict[str, Optional[str]]]] = [None, {"http": None, "https": None}]
     for cand_url in candidates:
+        if _budget_exceeded(deadline):
+            return 0, "budget_exceeded"
         for proxies in proxy_modes:
+            if _budget_exceeded(deadline):
+                return 0, "budget_exceeded"
             for attempt in range(2):
+                if _budget_exceeded(deadline):
+                    return 0, "budget_exceeded"
+                attempt_end = time.monotonic() + max(timeout, 90)
+                if deadline is not None:
+                    attempt_end = min(attempt_end, deadline)
                 try:
                     import requests  # type: ignore
 
                     with requests.get(
                         cand_url,
                         headers=headers,
-                        timeout=(15, max(60, timeout)),
+                        timeout=(15, max(45, timeout)),
                         stream=True,
                         allow_redirects=True,
                         proxies=proxies,
                     ) as resp:
                         if resp.status_code != 200:
                             last_err = f"HTTP {resp.status_code} ({cand_url[:60]})"
-                            if attempt == 0:
+                            if attempt == 0 and not _budget_exceeded(deadline):
                                 time.sleep(1.0)
                                 continue
                             break
                         total = 0
                         with open(dest_path, "wb") as f:
                             for chunk in resp.iter_content(chunk_size=65536):
+                                if time.monotonic() > attempt_end:
+                                    last_err = "download wall-clock timeout"
+                                    total = -1
+                                    break
                                 if not chunk:
                                     continue
                                 total += len(chunk)
@@ -535,6 +592,10 @@ def download_url_to_file(
                                     last_err = f"exceeds max_bytes={max_bytes}"
                                     return 0, last_err
                                 f.write(chunk)
+                        if total < 0:
+                            if attempt == 0 and not _budget_exceeded(deadline):
+                                continue
+                            break
                         if total >= 16384:
                             return total, ""
                         last_err = f"too small ({total}B)"
@@ -548,6 +609,10 @@ def download_url_to_file(
                                 break
                             total = 0
                             while True:
+                                if time.monotonic() > attempt_end:
+                                    last_err = "download wall-clock timeout"
+                                    total = -1
+                                    break
                                 chunk = r.read(65536)
                                 if not chunk:
                                     break
@@ -555,17 +620,21 @@ def download_url_to_file(
                                 if total > max_bytes:
                                     return 0, f"exceeds max_bytes={max_bytes}"
                                 f.write(chunk)
+                            if total < 0:
+                                if attempt == 0 and not _budget_exceeded(deadline):
+                                    continue
+                                break
                             if total >= 16384:
                                 return total, ""
                             last_err = f"too small ({total}B)"
                     except Exception as exc:
                         last_err = f"{type(exc).__name__}: {str(exc)[:80]}"
-                        if attempt == 0:
+                        if attempt == 0 and not _budget_exceeded(deadline):
                             time.sleep(1.0)
                             continue
                 except Exception as exc:
                     last_err = f"{type(exc).__name__}: {str(exc)[:80]}"
-                    if attempt == 0:
+                    if attempt == 0 and not _budget_exceeded(deadline):
                         time.sleep(1.0)
                         continue
     return 0, last_err
@@ -604,6 +673,7 @@ def sync_media_images(
     public_base: str,
     existing_keys: Set[str],
     dry_run: bool,
+    deadline: Optional[float] = None,
 ) -> None:
     """Transcode deduplicated cover & body images to WebP and rewrite URLs in-memory."""
     cover_candidates: Dict[str, str] = {}  # orig_url -> rel_path
@@ -696,17 +766,24 @@ def sync_media_images(
     reused = (len(cover_candidates) + len(body_candidates)) - len(all_image_jobs)
     uploaded_cnt = 0
     failed_cnt = 0
+    deferred_cnt = 0
 
-    def process_one(job: Tuple[str, str, int, int, str]) -> Tuple[str, Optional[str]]:
+    def process_one(job: Tuple[str, str, int, int, str]) -> Tuple[str, Optional[str], str]:
+        if _budget_exceeded(deadline):
+            return job[0], None, "deferred"
         orig_url, rel_path, max_w, max_h, ref = job
-        raw = download_url_bytes(orig_url, max_bytes=8 * 1024 * 1024, timeout=14, referer=ref)
-        if not raw and ref:
-            raw = download_url_bytes(orig_url, max_bytes=8 * 1024 * 1024, timeout=14, referer="")
+        raw = download_url_bytes(orig_url, max_bytes=8 * 1024 * 1024, timeout=12, referer=ref)
+        if not raw and ref and not _budget_exceeded(deadline):
+            raw = download_url_bytes(orig_url, max_bytes=8 * 1024 * 1024, timeout=12, referer="")
         if not raw:
-            return orig_url, None
+            return orig_url, None, "failed"
+        if _budget_exceeded(deadline):
+            return orig_url, None, "deferred"
         webp_bytes = transcode_image_to_webp(raw, max_w, max_h, quality=75, min_dim=48)
         if not webp_bytes:
-            return orig_url, None
+            return orig_url, None, "failed"
+        if _budget_exceeded(deadline):
+            return orig_url, None, "deferred"
         obj_key = cos_object_key(prefix, rel_path)
         upload_bytes_cos(
             client,
@@ -716,23 +793,25 @@ def sync_media_images(
             "image/webp",
             "public, max-age=2592000",
         )
-        return orig_url, f"{public_base}/{rel_path}"
+        return orig_url, f"{public_base}/{rel_path}", "uploaded"
 
     if all_image_jobs:
-        with ThreadPoolExecutor(max_workers=8) as pool:
+        with ThreadPoolExecutor(max_workers=6) as pool:
             futs = [pool.submit(process_one, job) for job in all_image_jobs]
             for fut in as_completed(futs):
                 try:
-                    orig_url, cos_url = fut.result()
+                    orig_url, cos_url, st = fut.result()
                     if cos_url:
                         url_to_cos[orig_url] = cos_url
                         uploaded_cnt += 1
+                    elif st == "deferred":
+                        deferred_cnt += 1
                     else:
                         failed_cnt += 1
                 except Exception:
                     failed_cnt += 1
 
-    print(f"Images [COS]: reused={reused}, uploaded={uploaded_cnt}, skipped/failed={failed_cnt}")
+    log(f"Images [COS]: reused={reused}, uploaded={uploaded_cnt}, skipped/failed={failed_cnt}, deferred={deferred_cnt}")
 
     for art in articles:
         orig = (art.get("imageUrl") or "").strip()
@@ -833,6 +912,7 @@ def sync_hot_podcast_audio(
     existing_keys: Set[str],
     dry_run: bool,
     max_new_audio: int = 25,
+    deadline: Optional[float] = None,
 ) -> None:
     """Transcode ALL podcast/audio episodes to 48k/64k mono M4A (+faststart) and upload to COS media/audio/."""
     selected = select_hot_podcast_articles(articles, max_total=350)
@@ -880,15 +960,21 @@ def sync_hot_podcast_audio(
         item, audio_url, _, obj_key, cos_url = job
         if not ffmpeg_bin:
             return audio_url, None, "no ffmpeg"
+        if _budget_exceeded(deadline):
+            return audio_url, None, "budget_exceeded"
 
         with tempfile.TemporaryDirectory() as tmpdir:
             in_path = os.path.join(tmpdir, "input.audio")
             out_path = os.path.join(tmpdir, "output.m4a")
             raw_size, dl_err = download_url_to_file(
-                audio_url, in_path, max_bytes=350 * 1024 * 1024, timeout=120
+                audio_url, in_path, max_bytes=350 * 1024 * 1024, timeout=90, deadline=deadline
             )
+            if dl_err == "budget_exceeded":
+                return audio_url, None, "budget_exceeded"
             if raw_size < 16384 or not os.path.isfile(in_path):
                 return audio_url, None, f"download failed ({dl_err}): {audio_url}"
+            if _budget_exceeded(deadline):
+                return audio_url, None, "budget_exceeded"
 
             dur_sec = probe_audio_duration_sec(ffprobe_bin, in_path)
             bitrate = "48k" if dur_sec > 5400 else "64k"
@@ -919,6 +1005,8 @@ def sync_hot_podcast_audio(
             if len(m4a_bytes) < 10240:
                 return audio_url, None, f"transcoded output too small for {audio_url}"
 
+        if _budget_exceeded(deadline):
+            return audio_url, None, "budget_exceeded"
         upload_bytes_cos(
             client,
             bucket,
@@ -934,7 +1022,7 @@ def sync_hot_podcast_audio(
         )
 
     if to_process and ffmpeg_bin:
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             futs = [pool.submit(process_audio_job, job) for job in to_process]
             for fut in as_completed(futs):
                 try:
@@ -943,14 +1031,16 @@ def sync_hot_podcast_audio(
                         audio_map[au] = cos_url
                         uploaded += 1
                         if msg:
-                            print(msg)
+                            log(msg)
+                    elif msg == "budget_exceeded":
+                        deferred += 1
                     else:
                         failed += 1
                         if msg:
-                            print(f"WARN {msg}")
+                            log(f"WARN {msg}")
                 except Exception as exc:
                     failed += 1
-                    print(f"WARN audio job exception: {exc}")
+                    log(f"WARN audio job exception: {exc}")
 
     for art in articles:
         au = (art.get("audioUrl") or "").strip()
@@ -959,7 +1049,7 @@ def sync_hot_podcast_audio(
         elif "cosAudioUrl" not in art:
             art["cosAudioUrl"] = ""
 
-    print(
+    log(
         f"Podcast Audio [COS]: total_selected={len(selected)}, reused={reused}, "
         f"uploaded={uploaded}, failed={failed}, deferred={deferred}"
     )
@@ -973,9 +1063,10 @@ def sync_article_html_blobs(
     public_base: str,
     existing_keys: Set[str],
     dry_run: bool,
+    deadline: Optional[float] = None,
 ) -> None:
     """Upload gzipped per-article HTML to articles/<guid20>.html and set contentUrl/hasContent."""
-    jobs: List[Tuple[str, bytes]] = []
+    jobs: List[Tuple[Dict[str, Any], str, str, bytes]] = []
     reused = 0
     for art in articles:
         html = (art.get("contentHtml") or "").strip()
@@ -987,22 +1078,29 @@ def sync_article_html_blobs(
         guid20 = hashlib.sha256(guid_seed).hexdigest()[:20]
         rel_path = f"articles/{guid20}.html"
         obj_key = cos_object_key(prefix, rel_path)
-        art["hasContent"] = True
-        art["contentUrl"] = f"{public_base}/{rel_path}"
+        content_url = f"{public_base}/{rel_path}"
         if obj_key in existing_keys:
+            art["hasContent"] = True
+            art["contentUrl"] = content_url
             reused += 1
             continue
+        art["hasContent"] = False
+        art["contentUrl"] = ""
         gz = gzip.compress(html.encode("utf-8"), compresslevel=6)
-        jobs.append((obj_key, gz))
+        jobs.append((art, obj_key, content_url, gz))
 
     if dry_run:
-        print(f"[DRY-RUN HTML] articles_with_html={sum(1 for a in articles if a.get('hasContent'))}, toUpload={len(jobs)}")
+        print(f"[DRY-RUN HTML] articles_with_html={reused + len(jobs)}, toUpload={len(jobs)}")
         return
 
     uploaded = 0
+    failed = 0
+    deferred = 0
 
-    def upload_one(job: Tuple[str, bytes]) -> None:
-        obj_key, gz = job
+    def upload_one(job: Tuple[Dict[str, Any], str, str, bytes]) -> Tuple[Dict[str, Any], Optional[str], str]:
+        art, obj_key, content_url, gz = job
+        if _budget_exceeded(deadline):
+            return art, None, "deferred"
         upload_bytes_cos(
             client,
             bucket,
@@ -1012,15 +1110,27 @@ def sync_article_html_blobs(
             "public, max-age=86400",
             content_encoding="gzip",
         )
+        return art, content_url, "uploaded"
 
     if jobs:
-        with ThreadPoolExecutor(max_workers=8) as pool:
+        with ThreadPoolExecutor(max_workers=6) as pool:
             futs = [pool.submit(upload_one, job) for job in jobs]
             for fut in as_completed(futs):
-                fut.result()
-                uploaded += 1
+                try:
+                    art, content_url, st = fut.result()
+                    if content_url:
+                        art["hasContent"] = True
+                        art["contentUrl"] = content_url
+                        uploaded += 1
+                    elif st == "deferred":
+                        deferred += 1
+                    else:
+                        failed += 1
+                except Exception as exc:
+                    failed += 1
+                    log(f"WARN article HTML upload exception: {exc}")
 
-    print(f"Article HTML [COS]: reused={reused}, uploaded={uploaded}")
+    log(f"Article HTML [COS]: reused={reused}, uploaded={uploaded}, failed={failed}, deferred={deferred}")
 
 
 _SNAPSHOT_AUDIO_EXT_RE = re.compile(r"\.(?:mp3|m4a|aac|ogg|wav|opus)(?:[?#].*)?$", re.IGNORECASE)
@@ -1105,6 +1215,7 @@ def sync_origin_snapshots(
     existing_keys: Set[str],
     dry_run: bool,
     max_new_snapshots: int = 60,
+    deadline: Optional[float] = None,
 ) -> None:
     """Fetch, sanitize, inline CSS & COS-mirror images for original webpages -> snapshots/<guid20>.html."""
     try:
@@ -1181,6 +1292,8 @@ def sync_origin_snapshots(
 
     def process_snapshot(job: Tuple[Dict[str, Any], str, str, str, str]) -> Tuple[Dict[str, Any], Optional[str], str]:
         art, page_url, _, obj_key, snap_url = job
+        if _budget_exceeded(deadline):
+            return art, None, "budget_exceeded"
         t0 = time.monotonic()
         html_bytes = download_url_bytes(page_url, max_bytes=2_500_000, timeout=10, attempts=1)
         if not html_bytes or len(html_bytes) < 400:
@@ -1245,7 +1358,7 @@ def sync_origin_snapshots(
         inlined_css = 0
         for lnk in css_links:
             href = _safe_urljoin(page_url, (lnk.get("href") or "").strip())
-            if inlined_css < 4 and (time.monotonic() - t0) < 12.0 and href.startswith(("http://", "https://")):
+            if inlined_css < 4 and (time.monotonic() - t0) < 12.0 and not _budget_exceeded(deadline) and href.startswith(("http://", "https://")):
                 css_raw = download_url_bytes(href, max_bytes=200 * 1024, timeout=4, referer=page_url, attempts=1)
                 if css_raw:
                     css_text = _inline_css_rules(css_raw.decode("utf-8", errors="ignore"), href)
@@ -1278,6 +1391,7 @@ def sync_origin_snapshots(
                 elif (
                     mirrored_imgs < 8
                     and (time.monotonic() - t0) < 12.0
+                    and not _budget_exceeded(deadline)
                     and not low_src.endswith((".svg", ".ico"))
                 ):
                     cos_img = ensure_cos_image(abs_src, page_url)
@@ -1314,6 +1428,8 @@ def sync_origin_snapshots(
         if len(out_bytes) > 1_200_000:
             return art, None, "too_large"
 
+        if _budget_exceeded(deadline):
+            return art, None, "budget_exceeded"
         gz = gzip.compress(out_bytes, compresslevel=6)
         upload_bytes_cos(
             client,
@@ -1327,7 +1443,7 @@ def sync_origin_snapshots(
         return art, snap_url, f"ok({len(gz) // 1024}KB)"
 
     if to_process:
-        with ThreadPoolExecutor(max_workers=10) as pool:
+        with ThreadPoolExecutor(max_workers=8) as pool:
             futs = [pool.submit(process_snapshot, job) for job in to_process]
             for fut in as_completed(futs):
                 try:
@@ -1335,16 +1451,17 @@ def sync_origin_snapshots(
                     if snap_url:
                         art["snapshotUrl"] = snap_url
                         uploaded += 1
+                    elif status == "budget_exceeded":
+                        deferred += 1
                     else:
                         skipped_quality += 1
                 except Exception as exc:
                     skipped_quality += 1
-                    print(f"WARN snapshot exception: {exc}", flush=True)
+                    log(f"WARN snapshot exception: {exc}")
 
-    print(
+    log(
         f"Origin Snapshots [COS]: candidates={len(ordered)}, reused={reused}, "
-        f"uploaded={uploaded}, skipped={skipped_quality}, deferred={deferred}",
-        flush=True,
+        f"uploaded={uploaded}, skipped={skipped_quality}, deferred={deferred}"
     )
 
 
@@ -1353,7 +1470,20 @@ def sync_to_cos(
     dry_run: bool,
     max_new_audio: int = 25,
     max_new_snapshots: int = 60,
+    time_budget_sec: int = 960,
+    verify_books_sha: bool = False,
 ) -> None:
+    run_start = time.monotonic()
+    enrichment_deadline: Optional[float] = None
+    if time_budget_sec > 0:
+        overall_deadline = run_start + time_budget_sec
+        enrichment_deadline = max(run_start + 60.0, overall_deadline - 360.0)
+
+    def stage_deadline(cap_sec: float) -> Optional[float]:
+        if enrichment_deadline is None:
+            return None
+        return min(enrichment_deadline, time.monotonic() + cap_sec)
+
     configure_cos_no_proxy()
     cfg = resolve_cos_config(dry_run=dry_run)
     prefix = cfg["prefix"]
@@ -1361,6 +1491,7 @@ def sync_to_cos(
 
     client = None
     existing_keys: Set[str] = set()
+    existing_books_sizes: Dict[str, int] = {}
     if not dry_run:
         secret_id = os.environ.get("COS_SECRET_ID", "").strip()
         secret_key = os.environ.get("COS_SECRET_KEY", "").strip()
@@ -1372,11 +1503,19 @@ def sync_to_cos(
             "Region": cfg["region"],
             "SecretId": secret_id,
             "SecretKey": secret_key,
-            "Timeout": 45,
+            "Timeout": 60,
         }
         if cfg.get("upload_endpoint"):
             cos_cfg_kwargs["Endpoint"] = cfg["upload_endpoint"]
         client = CosS3Client(CosConfig(**cos_cfg_kwargs))
+        try:
+            from requests.adapters import HTTPAdapter  # type: ignore
+
+            adapter = HTTPAdapter(pool_connections=32, pool_maxsize=32)
+            client._session.mount("https://", adapter)
+            client._session.mount("http://", adapter)
+        except Exception:
+            pass
         try:
             import certifi  # type: ignore
             ca_bundle = certifi.where()
@@ -1386,14 +1525,21 @@ def sync_to_cos(
         except Exception:
             pass
 
+        log("Stage 0: ensure lifecycle & list existing COS keys...", run_start)
         ensure_cos_lifecycle(client, cfg["bucket"], prefix)
         media_prefix = cos_object_key(prefix, "media/")
         articles_prefix = cos_object_key(prefix, "articles/")
         snapshots_prefix = cos_object_key(prefix, "snapshots/")
+        books_prefix = cos_object_key(prefix, "books/")
         existing_keys.update(list_existing_keys(client, cfg["bucket"], media_prefix))
         existing_keys.update(list_existing_keys(client, cfg["bucket"], articles_prefix))
         existing_keys.update(list_existing_keys(client, cfg["bucket"], snapshots_prefix))
-        print(f"Existing COS cache objects under media/, articles/ & snapshots/: {len(existing_keys)}")
+        existing_books_sizes = list_existing_keys_with_size(client, cfg["bucket"], books_prefix)
+        log(
+            f"Existing COS cache objects: media/articles/snapshots={len(existing_keys)}, "
+            f"books={len(existing_books_sizes)}",
+            run_start,
+        )
 
     # 1. Process curated_articles.json in-memory to accelerate covers, body imgs, hot HBR audio, and per-article HTML
     curated_path = repo_root / "curated_articles.json"
@@ -1403,7 +1549,18 @@ def sync_to_cos(
     if curated_path.is_file():
         payload_obj = json.loads(curated_path.read_text(encoding="utf-8"))
         articles = payload_obj.get("articles") or []
-        sync_media_images(articles, client, cfg["bucket"], prefix, public_base, existing_keys, dry_run)
+        log("Stage 1: sync_media_images...", run_start)
+        sync_media_images(
+            articles,
+            client,
+            cfg["bucket"],
+            prefix,
+            public_base,
+            existing_keys,
+            dry_run,
+            deadline=stage_deadline(180.0),
+        )
+        log("Stage 2: sync_hot_podcast_audio...", run_start)
         sync_hot_podcast_audio(
             articles,
             client,
@@ -1413,8 +1570,20 @@ def sync_to_cos(
             existing_keys,
             dry_run,
             max_new_audio=max_new_audio,
+            deadline=stage_deadline(300.0),
         )
-        sync_article_html_blobs(articles, client, cfg["bucket"], prefix, public_base, existing_keys, dry_run)
+        log("Stage 3: sync_article_html_blobs...", run_start)
+        sync_article_html_blobs(
+            articles,
+            client,
+            cfg["bucket"],
+            prefix,
+            public_base,
+            existing_keys,
+            dry_run,
+            deadline=stage_deadline(180.0),
+        )
+        log("Stage 4: sync_origin_snapshots...", run_start)
         sync_origin_snapshots(
             articles,
             client,
@@ -1424,6 +1593,7 @@ def sync_to_cos(
             existing_keys,
             dry_run,
             max_new_snapshots=max_new_snapshots,
+            deadline=stage_deadline(210.0),
         )
 
         rewritten_curated_bytes = json.dumps(payload_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -1478,6 +1648,7 @@ def sync_to_cos(
         rewritten_index_bytes = json.dumps(index_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
     # 2. Upload root files and books/
+    log("Stage 5: upload root JSON & books/...", run_start)
     rel_paths = collect_sync_files(repo_root)
     uploaded = 0
     skipped = 0
@@ -1505,17 +1676,22 @@ def sync_to_cos(
 
         assert client is not None
         if is_binary_asset(rel_path):
-            try:
-                head = client.head_object(Bucket=cfg["bucket"], Key=object_key)
-                head_ci = {str(k).lower(): str(v) for k, v in head.items()}
-                remote_sha = head_ci.get("x-cos-meta-sha256", "").strip().lower()
-                if remote_sha == sha256:
-                    print(f"SKIP (unchanged): {object_key}")
+            if not verify_books_sha:
+                if object_key in existing_books_sizes and existing_books_sizes[object_key] == len(payload):
                     skipped += 1
                     continue
-            except Exception:
-                pass
+            elif object_key in existing_books_sizes:
+                try:
+                    head = client.head_object(Bucket=cfg["bucket"], Key=object_key)
+                    head_ci = {str(k).lower(): str(v) for k, v in head.items()}
+                    remote_sha = head_ci.get("x-cos-meta-sha256", "").strip().lower()
+                    if remote_sha == sha256:
+                        skipped += 1
+                        continue
+                except Exception:
+                    pass
 
+        max_attempts = 4 if rel_path in CRITICAL_ROOT_FILES else 2
         upload_bytes_cos(
             client,
             cfg["bucket"],
@@ -1525,17 +1701,23 @@ def sync_to_cos(
             cache_ctrl,
             content_encoding=content_encoding,
             sha256=sha256,
+            max_attempts=max_attempts,
         )
-        print(f"UPLOADED (COS): {object_key} ({len(payload)} bytes)")
+        log(f"UPLOADED (COS): {object_key} ({len(payload)} bytes)", run_start)
         uploaded += 1
 
-    print(f"Summary [COS]: uploaded={uploaded}, skipped={skipped}")
-    print(f"Index URL: {public_base}/index.json")
-    print(f"Feed URL: {public_base}/curated_articles.json")
-    print(f"Books Catalog URL: {public_base}/books/catalog.json")
+    log(f"Summary [COS]: uploaded={uploaded}, skipped={skipped}", run_start)
+    log(f"Index URL: {public_base}/index.json")
+    log(f"Feed URL: {public_base}/curated_articles.json")
+    log(f"Books Catalog URL: {public_base}/books/catalog.json")
 
 
 def main() -> None:
+    try:
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(line_buffering=True)
+    except Exception:
+        pass
     parser = argparse.ArgumentParser(description="Sync PrismRead feed, media, audio, and books/ to OSS or COS.")
     parser.add_argument("--provider", choices=("oss", "cos"), required=True)
     parser.add_argument("--dry-run", action="store_true", help="Print planned uploads without calling cloud APIs.")
@@ -1551,6 +1733,17 @@ def main() -> None:
         default=60,
         help="Max newly archived original-webpage HTML snapshots per run (default: 60).",
     )
+    parser.add_argument(
+        "--time-budget-sec",
+        type=int,
+        default=960,
+        help="Total COS sync time budget in seconds (0 disables budget; default: 960).",
+    )
+    parser.add_argument(
+        "--verify-books-sha",
+        action="store_true",
+        help="Verify SHA-256 metadata via head_object for books/ assets instead of fast size check.",
+    )
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
@@ -1562,6 +1755,8 @@ def main() -> None:
             args.dry_run,
             max_new_audio=args.max_new_audio,
             max_new_snapshots=args.max_new_snapshots,
+            time_budget_sec=args.time_budget_sec,
+            verify_books_sha=args.verify_books_sha,
         )
 
 

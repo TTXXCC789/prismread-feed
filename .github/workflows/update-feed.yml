@@ -23,10 +23,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout prismread-feed
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
@@ -93,10 +93,15 @@ jobs:
           COS_PREFIX: ${{ secrets.COS_PREFIX }}
           COS_PUBLIC_BASE_URL: ${{ secrets.COS_PUBLIC_BASE_URL }}
           COS_UPLOAD_ENDPOINT: ${{ secrets.COS_UPLOAD_ENDPOINT }}
+          PYTHONUNBUFFERED: "1"
         run: |
           if [ -z "$COS_BUCKET" ] || [ -z "$COS_REGION" ] || [ -z "$COS_SECRET_ID" ] || [ -z "$COS_SECRET_KEY" ]; then
             echo "Skip Tencent COS mirror (COS secrets not configured)."
             exit 0
           fi
           python -m pip install cos-python-sdk-v5
-          python3 scripts/sync_cloud_mirror.py --provider cos --max-new-audio 60 --max-new-snapshots 60
+          EXTRA_ARGS="--max-new-audio 15 --max-new-snapshots 25 --time-budget-sec 960"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS --verify-books-sha"
+          fi
+          python3 -u scripts/sync_cloud_mirror.py --provider cos $EXTRA_ARGS
