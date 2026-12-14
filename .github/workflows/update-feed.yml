@@ -104,7 +104,7 @@ jobs:
             exit 0
           fi
           python -m pip install cos-python-sdk-v5
-          EXTRA_ARGS="--max-new-audio 10 --max-new-snapshots 25 --time-budget-sec 900"
+          EXTRA_ARGS="--max-new-audio 10 --time-budget-sec 900"
           if [ "${{ github.event_name }}" = "push" ]; then
             EXTRA_ARGS="$EXTRA_ARGS --verify-books-sha"
           fi

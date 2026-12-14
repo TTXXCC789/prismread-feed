@@ -1242,345 +1242,10 @@ def sync_article_html_blobs(
     log(f"Article HTML [COS]: reused={reused}, uploaded={uploaded}, failed={failed}, deferred={deferred}")
 
 
-_SNAPSHOT_AUDIO_EXT_RE = re.compile(r"\.(?:mp3|m4a|aac|ogg|wav|opus)(?:[?#].*)?$", re.IGNORECASE)
-_SNAPSHOT_CHALLENGE_RE = re.compile(
-    r"(?:just a moment|attention required|cf-browser-verification|verify you are human|access denied|enable cookies)",
-    re.IGNORECASE,
-)
-_SNAPSHOT_BLOCKED_IFRAME_RE = re.compile(
-    r"(?:youtube\.com|youtu\.be|vimeo\.com|spotify\.com|podcasts\.apple\.com|twitter\.com|x\.com|megaphone\.fm|transistor\.fm|simplecast\.com|doubleclick\.net|googlesyndication|googletagmanager)",
-    re.IGNORECASE,
-)
-_SNAPSHOT_OVERLAY_RE = re.compile(
-    r"(?:cookie|consent|gdpr|onetrust|cybot|subscribe-modal|paywall-modal|newsletter-popup)",
-    re.IGNORECASE,
-)
-_SNAPSHOT_CSS_URL_RE = re.compile(r"""url\(\s*(['"]?)([^)'"]+)\1\s*\)""", re.IGNORECASE)
-_SNAPSHOT_AT_RULE_RE = re.compile(
-    r"""@(?:font-face\s*\{[^}]*\}|import\s+[^;]+;)""",
-    re.IGNORECASE | re.DOTALL,
-)
-
-
-def _article_guid20(art: Dict[str, Any]) -> str:
-    seed = (art.get("guid") or art.get("link") or art.get("title") or "").encode("utf-8")
-    return hashlib.sha256(seed).hexdigest()[:20]
-
-
-def _pick_snapshot_candidates(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    by_feed: Dict[str, List[Dict[str, Any]]] = {}
-    for art in articles:
-        link = (art.get("link") or "").strip()
-        if not link.startswith(("http://", "https://")) or _SNAPSHOT_AUDIO_EXT_RE.search(link):
-            continue
-        feed_title = (art.get("feedTitle") or "").strip() or "Feed"
-        by_feed.setdefault(feed_title, []).append(art)
-    for items in by_feed.values():
-        items.sort(key=lambda x: int(x.get("pubTimeMs") or 0), reverse=True)
-    ordered_feeds = sorted(by_feed.keys())
-    selected: List[Dict[str, Any]] = []
-    idx = 0
-    while True:
-        progressed = False
-        for ft in ordered_feeds:
-            items = by_feed[ft]
-            if idx < len(items):
-                progressed = True
-                selected.append(items[idx])
-        if not progressed:
-            break
-        idx += 1
-    return selected
-
-
-def _safe_urljoin(base: str, ref: str) -> str:
-    from urllib.parse import urljoin
-
-    try:
-        return urljoin(base, ref)
-    except Exception:
-        return ""
-
-
-def _inline_css_rules(raw_css: str, css_url: str) -> str:
-    cleaned = _SNAPSHOT_AT_RULE_RE.sub("", raw_css)
-
-    def repl(m: re.Match[str]) -> str:
-        raw_ref = m.group(2).strip()
-        if not raw_ref or raw_ref.startswith(("data:", "#", "about:")):
-            return m.group(0)
-        resolved = _safe_urljoin(css_url, raw_ref)
-        return f'url("{resolved}")' if resolved else m.group(0)
-
-    return _SNAPSHOT_CSS_URL_RE.sub(repl, cleaned)
-
-
-def sync_origin_snapshots(
-    articles: List[Dict[str, Any]],
-    client: Any,
-    bucket: str,
-    prefix: str,
-    public_base: str,
-    existing_keys: Set[str],
-    dry_run: bool,
-    max_new_snapshots: int = 60,
-    deadline: Optional[float] = None,
-) -> None:
-    """Fetch, sanitize, inline CSS & COS-mirror images for original webpages -> snapshots/<guid20>.html."""
-    try:
-        from bs4 import BeautifulSoup  # type: ignore
-    except ImportError:
-        print("WARN Origin Snapshots [COS]: bs4 not installed, skipping snapshots.")
-        return
-
-    from urllib.parse import urljoin
-
-    ordered = _pick_snapshot_candidates(articles)
-    pending: List[Tuple[Dict[str, Any], str, str, str, str]] = []
-    reused = 0
-    for art in ordered:
-        link = (art.get("link") or "").strip()
-        guid20 = _article_guid20(art)
-        rel_path = f"snapshots/{guid20}.html"
-        obj_key = cos_object_key(prefix, rel_path)
-        snap_url = f"{public_base}/{rel_path}"
-        if obj_key in existing_keys:
-            art["snapshotUrl"] = snap_url
-            reused += 1
-            continue
-        art["snapshotUrl"] = art.get("snapshotUrl", "")
-        pending.append((art, link, rel_path, obj_key, snap_url))
-
-    if dry_run:
-        planned = min(len(pending), max(0, max_new_snapshots))
-        print(
-            f"[DRY-RUN SNAPSHOT] candidates={len(ordered)}, reused={reused}, "
-            f"planned_new={planned}, deferred={max(0, len(pending) - planned)}"
-        )
-        return
-
-    to_process = pending[: max(0, max_new_snapshots)]
-    deferred = max(0, len(pending) - len(to_process))
-    uploaded = 0
-    skipped_quality = 0
-    img_lock = threading.Lock()
-    img_url_map: Dict[str, str] = {}
-
-    def ensure_cos_image(orig_url: str, page_url: str) -> str:
-        with img_lock:
-            cached = img_url_map.get(orig_url)
-        if cached is not None:
-            return cached
-        h = hashlib.sha256(orig_url.encode("utf-8")).hexdigest()[:16]
-        rel_img = f"media/img/{h}.webp"
-        img_key = cos_object_key(prefix, rel_img)
-        cos_img = f"{public_base}/{rel_img}"
-        if img_key in existing_keys:
-            with img_lock:
-                img_url_map[orig_url] = cos_img
-            return cos_img
-        cover_key = cos_object_key(prefix, f"media/covers/{h}.webp")
-        if cover_key in existing_keys:
-            cov_url = f"{public_base}/media/covers/{h}.webp"
-            with img_lock:
-                img_url_map[orig_url] = cov_url
-            return cov_url
-        raw_img = download_url_bytes(
-            orig_url, max_bytes=8 * 1024 * 1024, timeout=6, referer=page_url, attempts=1
-        )
-        webp = transcode_image_to_webp(raw_img, 1000, 2000, quality=78, min_dim=48) if raw_img else None
-        if not webp:
-            with img_lock:
-                img_url_map[orig_url] = ""
-            return ""
-        upload_bytes_cos(client, bucket, img_key, webp, "image/webp", "public, max-age=2592000", max_attempts=2, deadline=deadline)
-        with img_lock:
-            existing_keys.add(img_key)
-            img_url_map[orig_url] = cos_img
-        return cos_img
-
-    def process_snapshot(job: Tuple[Dict[str, Any], str, str, str, str]) -> Tuple[Dict[str, Any], Optional[str], str]:
-        art, page_url, _, obj_key, snap_url = job
-        if _budget_exceeded(deadline):
-            return art, None, "budget_exceeded"
-        t0 = time.monotonic()
-        html_bytes = download_url_bytes(page_url, max_bytes=2_500_000, timeout=10, attempts=1)
-        if not html_bytes or len(html_bytes) < 400:
-            return art, None, "download_failed"
-        try:
-            raw_html = html_bytes.decode("utf-8")
-        except UnicodeDecodeError:
-            raw_html = html_bytes.decode("latin-1", errors="ignore")
-
-        try:
-            soup = BeautifulSoup(raw_html, "lxml")
-        except Exception:
-            soup = BeautifulSoup(raw_html, "html.parser")
-
-        title_text = (soup.title.string or "") if soup.title and soup.title.string else ""
-        if _SNAPSHOT_CHALLENGE_RE.search(title_text):
-            return art, None, "challenge_page"
-
-        for tag in soup.find_all(["script", "noscript", "template"]):
-            tag.decompose()
-
-        for tag in list(soup.find_all(True)):
-            if tag is None or getattr(tag, "attrs", None) is None:
-                continue
-            cls_attr = " ".join(tag.get("class") or []) if isinstance(tag.get("class"), list) else str(tag.get("class") or "")
-            id_attr = str(tag.get("id") or "")
-            if _SNAPSHOT_OVERLAY_RE.search(f"{cls_attr} {id_attr}") and tag.name not in ("html", "body", "main", "article"):
-                tag.decompose()
-
-        for ifr in list(soup.find_all("iframe")):
-            src = (ifr.get("src") or ifr.get("data-src") or "").strip()
-            if not src or _SNAPSHOT_BLOCKED_IFRAME_RE.search(src):
-                ifr.decompose()
-
-        visible_text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))
-        if len(visible_text) < 200 or _SNAPSHOT_CHALLENGE_RE.search(visible_text[:800]):
-            return art, None, "short_or_blocked"
-
-        if soup.head is None:
-            head_tag = soup.new_tag("head")
-            if soup.html is not None:
-                soup.html.insert(0, head_tag)
-            else:
-                soup.insert(0, head_tag)
-        if soup.body is None:
-            return art, None, "missing_body"
-
-        for a_tag in soup.find_all("a", href=True):
-            href = (a_tag.get("href") or "").strip()
-            if href and not href.startswith(("#", "mailto:", "tel:", "javascript:")):
-                resolved_href = _safe_urljoin(page_url, href)
-                if resolved_href:
-                    a_tag["href"] = resolved_href
-
-        # Inline up to 4 external stylesheets within 12s per-page budget
-        css_links = [
-            lnk for lnk in soup.find_all("link")
-            if getattr(lnk, "attrs", None) is not None
-            and any(str(r).lower() == "stylesheet" for r in (lnk.get("rel") or []))
-            and (lnk.get("href") or "").strip()
-        ]
-        inlined_css = 0
-        for lnk in css_links:
-            href = _safe_urljoin(page_url, (lnk.get("href") or "").strip())
-            if inlined_css < 4 and (time.monotonic() - t0) < 12.0 and not _budget_exceeded(deadline) and href.startswith(("http://", "https://")):
-                css_raw = download_url_bytes(href, max_bytes=200 * 1024, timeout=4, referer=page_url, attempts=1)
-                if css_raw:
-                    css_text = _inline_css_rules(css_raw.decode("utf-8", errors="ignore"), href)
-                    style_tag = soup.new_tag("style")
-                    style_tag.string = css_text
-                    lnk.replace_with(style_tag)
-                    inlined_css += 1
-                    continue
-            lnk.decompose()
-
-        # Mirror up to 8 visible images to COS WebP and remove overseas fallbacks
-        mirrored_imgs = 0
-        for img in soup.find_all("img"):
-            if getattr(img, "attrs", None) is None:
-                continue
-            raw_src = (
-                img.get("src")
-                or img.get("data-src")
-                or img.get("data-lazy-src")
-                or img.get("data-original")
-                or ""
-            ).strip()
-            if raw_src.startswith("data:image/"):
-                continue
-            abs_src = _safe_urljoin(page_url, raw_src) if raw_src else ""
-            if abs_src.startswith(("http://", "https://")):
-                low_src = abs_src.lower().split("?", 1)[0]
-                if abs_src.startswith(public_base):
-                    img["src"] = abs_src
-                elif (
-                    mirrored_imgs < 8
-                    and (time.monotonic() - t0) < 12.0
-                    and not _budget_exceeded(deadline)
-                    and not low_src.endswith((".svg", ".ico"))
-                ):
-                    cos_img = ensure_cos_image(abs_src, page_url)
-                    img["src"] = cos_img if cos_img else abs_src
-                    if cos_img:
-                        mirrored_imgs += 1
-                else:
-                    img["src"] = abs_src
-            for attr in ("srcset", "data-src", "data-srcset", "data-lazy-src", "data-original"):
-                if attr in img.attrs:
-                    del img.attrs[attr]
-            img["loading"] = "lazy"
-
-        # Ensure UTF-8 & mobile viewport + overflow safety without breaking design
-        if not soup.head.find("meta", attrs={"charset": True}):
-            m_cs = soup.new_tag("meta", charset="utf-8")
-            soup.head.insert(0, m_cs)
-        if not soup.head.find("meta", attrs={"name": re.compile(r"^viewport$", re.IGNORECASE)}):
-            m_vp = soup.new_tag("meta")
-            m_vp["name"] = "viewport"
-            m_vp["content"] = "width=device-width, initial-scale=1.0, maximum-scale=5.0"
-            soup.head.append(m_vp)
-
-        guard_style = soup.new_tag("style", id="prism-snapshot-guard")
-        guard_style.string = (
-            "html,body{max-width:100vw!important;overflow-x:hidden!important;}"
-            "img,video,table,pre{max-width:100%!important;}"
-            "img{height:auto!important;}"
-        )
-        soup.head.append(guard_style)
-        soup.body["data-prism-snapshot"] = "1"
-
-        out_bytes = str(soup).encode("utf-8")
-        if len(out_bytes) > 1_200_000:
-            return art, None, "too_large"
-
-        if _budget_exceeded(deadline):
-            return art, None, "budget_exceeded"
-        gz = gzip.compress(out_bytes, compresslevel=6)
-        upload_bytes_cos(
-            client,
-            bucket,
-            obj_key,
-            gz,
-            "text/html; charset=utf-8",
-            "public, max-age=86400",
-            content_encoding="gzip",
-            max_attempts=2,
-            deadline=deadline,
-        )
-        return art, snap_url, f"ok({len(gz) // 1024}KB)"
-
-    if to_process:
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            futs = [pool.submit(process_snapshot, job) for job in to_process]
-            for fut in as_completed(futs):
-                try:
-                    art, snap_url, status = fut.result()
-                    if snap_url:
-                        art["snapshotUrl"] = snap_url
-                        uploaded += 1
-                    elif status == "budget_exceeded":
-                        deferred += 1
-                    else:
-                        skipped_quality += 1
-                except Exception as exc:
-                    skipped_quality += 1
-                    log(f"WARN snapshot exception: {exc}")
-
-    log(
-        f"Origin Snapshots [COS]: candidates={len(ordered)}, reused={reused}, "
-        f"uploaded={uploaded}, skipped={skipped_quality}, deferred={deferred}"
-    )
-
-
 def sync_to_cos(
     repo_root: Path,
     dry_run: bool,
     max_new_audio: int = 25,
-    max_new_snapshots: int = 60,
     time_budget_sec: int = 900,
     verify_books_sha: bool = False,
 ) -> None:
@@ -1640,14 +1305,12 @@ def sync_to_cos(
         ensure_cos_lifecycle(client, cfg["bucket"], prefix)
         media_prefix = cos_object_key(prefix, "media/")
         articles_prefix = cos_object_key(prefix, "articles/")
-        snapshots_prefix = cos_object_key(prefix, "snapshots/")
         books_prefix = cos_object_key(prefix, "books/")
         existing_keys.update(list_existing_keys(client, cfg["bucket"], media_prefix))
         existing_keys.update(list_existing_keys(client, cfg["bucket"], articles_prefix))
-        existing_keys.update(list_existing_keys(client, cfg["bucket"], snapshots_prefix))
         existing_books_sizes = list_existing_keys_with_size(client, cfg["bucket"], books_prefix)
         log(
-            f"Existing COS cache objects: media/articles/snapshots={len(existing_keys)}, "
+            f"Existing COS cache objects: media/articles={len(existing_keys)}, "
             f"books={len(existing_books_sizes)}",
             run_start,
         )
@@ -1694,28 +1357,16 @@ def sync_to_cos(
             dry_run,
             deadline=stage_deadline(150.0),
         )
-        log("Stage 4: sync_origin_snapshots...", run_start)
-        sync_origin_snapshots(
-            articles,
-            client,
-            cfg["bucket"],
-            prefix,
-            public_base,
-            existing_keys,
-            dry_run,
-            max_new_snapshots=max_new_snapshots,
-            deadline=stage_deadline(180.0),
-        )
 
         rewritten_curated_bytes = json.dumps(payload_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
         index_articles = []
         for item in articles:
+            item.pop("snapshotUrl", None)
             entry = {k: v for k, v in item.items() if k != "contentHtml"}
             entry["hasContent"] = bool(item.get("hasContent"))
             entry["contentUrl"] = item.get("contentUrl", "")
             entry["cosAudioUrl"] = item.get("cosAudioUrl", "")
-            entry["snapshotUrl"] = item.get("snapshotUrl", "")
             index_articles.append(entry)
         sources_meta = []
         sources_cfg_path = repo_root / "scripts" / "relay_sources.json"
@@ -1843,12 +1494,6 @@ def main() -> None:
         help="Max newly transcoded podcast episodes per run (default: 25).",
     )
     parser.add_argument(
-        "--max-new-snapshots",
-        type=int,
-        default=60,
-        help="Max newly archived original-webpage HTML snapshots per run (default: 60).",
-    )
-    parser.add_argument(
         "--time-budget-sec",
         type=int,
         default=900,
@@ -1869,7 +1514,6 @@ def main() -> None:
             repo_root,
             args.dry_run,
             max_new_audio=args.max_new_audio,
-            max_new_snapshots=args.max_new_snapshots,
             time_budget_sec=args.time_budget_sec,
             verify_books_sha=args.verify_books_sha,
         )
