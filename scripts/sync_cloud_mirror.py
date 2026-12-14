@@ -370,6 +370,72 @@ def ensure_cos_lifecycle(client: Any, bucket: str, prefix: str) -> None:
         print(f"WARN put_bucket_lifecycle skipped: {exc}")
 
 
+def _upload_multipart_sequential(
+    client: Any,
+    bucket: str,
+    object_key: str,
+    payload: bytes,
+    extra_cos_kwargs: Dict[str, Any],
+    deadline: Optional[float] = None,
+    part_retries: int = 2,
+) -> None:
+    part_size = 1_048_576  # 1 MB (S3/COS minimum multipart size)
+    init = client.create_multipart_upload(Bucket=bucket, Key=object_key, **extra_cos_kwargs)
+    upload_id = init["UploadId"]
+    parts: List[Dict[str, Any]] = []
+    max_p_attempts = max(1, part_retries)
+    try:
+        offset = 0
+        part_num = 1
+        total_len = len(payload)
+        while offset < total_len:
+            chunk = payload[offset : offset + part_size]
+            last_part_err: Optional[Exception] = None
+            uploaded_part = False
+            for p_attempt in range(1, max_p_attempts + 1):
+                if _budget_exceeded(deadline):
+                    raise TimeoutError(f"upload deadline exceeded for {object_key} at part {part_num}")
+                try:
+                    resp = client.upload_part(
+                        Bucket=bucket,
+                        Key=object_key,
+                        Body=chunk,
+                        PartNumber=part_num,
+                        UploadId=upload_id,
+                    )
+                    etag = resp.get("ETag") or resp.get("etag")
+                    if not etag:
+                        raise RuntimeError(f"missing ETag for {object_key} part {part_num}")
+                    parts.append({"PartNumber": part_num, "ETag": etag})
+                    uploaded_part = True
+                    break
+                except Exception as exc:
+                    last_part_err = exc
+                    if isinstance(exc, TimeoutError) and "upload deadline exceeded" in str(exc):
+                        raise
+                    if p_attempt < max_p_attempts and not _budget_exceeded(deadline):
+                        time.sleep(min(4, p_attempt * 2))
+            if not uploaded_part and last_part_err is not None:
+                raise last_part_err
+            offset += part_size
+            part_num += 1
+
+        if _budget_exceeded(deadline):
+            raise TimeoutError(f"upload deadline exceeded for {object_key} before complete")
+        client.complete_multipart_upload(
+            Bucket=bucket,
+            Key=object_key,
+            UploadId=upload_id,
+            MultipartUpload={"Part": parts},
+        )
+    except Exception:
+        try:
+            client.abort_multipart_upload(Bucket=bucket, Key=object_key, UploadId=upload_id)
+        except Exception:
+            pass
+        raise
+
+
 def upload_bytes_cos(
     client: Any,
     bucket: str,
@@ -380,6 +446,8 @@ def upload_bytes_cos(
     content_encoding: Optional[str] = None,
     sha256: Optional[str] = None,
     max_attempts: int = 2,
+    deadline: Optional[float] = None,
+    part_retries: int = 2,
 ) -> None:
     extra_cos_kwargs: Dict[str, Any] = {
         "ContentType": ctype,
@@ -392,44 +460,37 @@ def upload_bytes_cos(
 
     attempts = max(1, max_attempts)
     last_err: Optional[Exception] = None
-    multipart_failed = False
     for attempt in range(1, attempts + 1):
+        if _budget_exceeded(deadline):
+            raise TimeoutError(f"upload deadline exceeded for {object_key}")
         try:
-            use_single_put = len(payload) <= 8_000_000 or (
-                attempt == attempts and multipart_failed and len(payload) <= 50_000_000
-            )
-            if not use_single_put:
-                with tempfile.NamedTemporaryFile(delete=False) as tf:
-                    tf.write(payload)
-                    tmp_path = tf.name
-                try:
-                    client.upload_file(
-                        Bucket=bucket,
-                        Key=object_key,
-                        LocalFilePath=tmp_path,
-                        PartSize=1,
-                        MAXThread=2,
-                        **extra_cos_kwargs,
-                    )
-                except Exception:
-                    multipart_failed = True
-                    raise
-                finally:
-                    if os.path.exists(tmp_path):
-                        os.unlink(tmp_path)
-            else:
+            if len(payload) <= 1_500_000:
                 client.put_object(
                     Bucket=bucket,
                     Body=payload,
                     Key=object_key,
                     **extra_cos_kwargs,
                 )
+            else:
+                _upload_multipart_sequential(
+                    client,
+                    bucket,
+                    object_key,
+                    payload,
+                    extra_cos_kwargs,
+                    deadline=deadline,
+                    part_retries=part_retries,
+                )
             return
         except Exception as exc:
             last_err = exc
             log(f"WARN COS upload attempt {attempt}/{attempts} failed for {object_key}: {exc}")
-            if attempt < attempts:
+            if isinstance(exc, TimeoutError) and "upload deadline exceeded" in str(exc):
+                break
+            if attempt < attempts and not _budget_exceeded(deadline):
                 time.sleep(min(8, attempt * 2))
+            else:
+                break
     if last_err is not None:
         raise last_err
 
@@ -792,11 +853,13 @@ def sync_media_images(
             webp_bytes,
             "image/webp",
             "public, max-age=2592000",
+            max_attempts=2,
+            deadline=deadline,
         )
         return orig_url, f"{public_base}/{rel_path}", "uploaded"
 
     if all_image_jobs:
-        with ThreadPoolExecutor(max_workers=6) as pool:
+        with ThreadPoolExecutor(max_workers=4) as pool:
             futs = [pool.submit(process_one, job) for job in all_image_jobs]
             for fut in as_completed(futs):
                 try:
@@ -956,12 +1019,12 @@ def sync_hot_podcast_audio(
     uploaded = 0
     failed = 0
 
-    def process_audio_job(job: Tuple[Dict[str, Any], str, str, str, str]) -> Tuple[str, Optional[str], Optional[str]]:
+    def process_audio_job(job: Tuple[Dict[str, Any], str, str, str, str]) -> Tuple[str, Optional[str], str, Optional[str]]:
         item, audio_url, _, obj_key, cos_url = job
         if not ffmpeg_bin:
-            return audio_url, None, "no ffmpeg"
+            return audio_url, None, "non_cos_failed", "no ffmpeg"
         if _budget_exceeded(deadline):
-            return audio_url, None, "budget_exceeded"
+            return audio_url, None, "budget_exceeded", None
 
         with tempfile.TemporaryDirectory() as tmpdir:
             in_path = os.path.join(tmpdir, "input.audio")
@@ -970,11 +1033,11 @@ def sync_hot_podcast_audio(
                 audio_url, in_path, max_bytes=350 * 1024 * 1024, timeout=90, deadline=deadline
             )
             if dl_err == "budget_exceeded":
-                return audio_url, None, "budget_exceeded"
+                return audio_url, None, "budget_exceeded", None
             if raw_size < 16384 or not os.path.isfile(in_path):
-                return audio_url, None, f"download failed ({dl_err}): {audio_url}"
+                return audio_url, None, "non_cos_failed", f"download failed ({dl_err}): {audio_url}"
             if _budget_exceeded(deadline):
-                return audio_url, None, "budget_exceeded"
+                return audio_url, None, "budget_exceeded", None
 
             dur_sec = probe_audio_duration_sec(ffprobe_bin, in_path)
             bitrate = "48k" if dur_sec > 5400 else "64k"
@@ -1000,47 +1063,91 @@ def sync_hot_podcast_audio(
             ]
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=360)
             if res.returncode != 0 or not os.path.isfile(out_path):
-                return audio_url, None, f"ffmpeg failed for {audio_url}: {res.stderr.strip()[:200]}"
+                return audio_url, None, "non_cos_failed", f"ffmpeg failed for {audio_url}: {res.stderr.strip()[:200]}"
             m4a_bytes = Path(out_path).read_bytes()
             if len(m4a_bytes) < 10240:
-                return audio_url, None, f"transcoded output too small for {audio_url}"
+                return audio_url, None, "non_cos_failed", f"transcoded output too small for {audio_url}"
 
         if _budget_exceeded(deadline):
-            return audio_url, None, "budget_exceeded"
-        upload_bytes_cos(
-            client,
-            bucket,
-            obj_key,
-            m4a_bytes,
-            "audio/mp4",
-            "public, max-age=5184000",
-        )
+            return audio_url, None, "budget_exceeded", None
+        ep_deadline = time.monotonic() + 120.0
+        if deadline is not None:
+            ep_deadline = min(ep_deadline, deadline)
+        try:
+            upload_bytes_cos(
+                client,
+                bucket,
+                obj_key,
+                m4a_bytes,
+                "audio/mp4",
+                "public, max-age=5184000",
+                max_attempts=1,
+                deadline=ep_deadline,
+                part_retries=2,
+            )
+        except TimeoutError as exc:
+            return (
+                audio_url,
+                None,
+                "budget_exceeded",
+                f"{item.get('feedTitle')} | {item.get('title', '')[:45]}: {exc}",
+            )
+        except Exception as exc:
+            return (
+                audio_url,
+                None,
+                "cos_upload_failed",
+                f"{item.get('feedTitle')} | {item.get('title', '')[:45]}: {exc}",
+            )
         return (
             audio_url,
             cos_url,
+            "ok",
             f"UPLOADED AUDIO (COS {bitrate}): {item.get('feedTitle')} | {obj_key} ({len(m4a_bytes) // 1024} KB vs {raw_size // 1024} KB raw)",
         )
 
     if to_process and ffmpeg_bin:
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            futs = [pool.submit(process_audio_job, job) for job in to_process]
-            for fut in as_completed(futs):
-                try:
-                    au, cos_url, msg = fut.result()
-                    if cos_url:
-                        audio_map[au] = cos_url
-                        uploaded += 1
-                        if msg:
-                            log(msg)
-                    elif msg == "budget_exceeded":
-                        deferred += 1
-                    else:
-                        failed += 1
-                        if msg:
-                            log(f"WARN {msg}")
-                except Exception as exc:
+        consecutive_upload_failures = 0
+        for idx_job, job in enumerate(to_process, 1):
+            if _budget_exceeded(deadline):
+                remaining = len(to_process) - idx_job + 1
+                deferred += remaining
+                log(f"Podcast Audio [COS]: time budget reached; deferring remaining {remaining} episodes.")
+                break
+            try:
+                au, cos_url, status, msg = process_audio_job(job)
+                if cos_url:
+                    audio_map[au] = cos_url
+                    uploaded += 1
+                    consecutive_upload_failures = 0
+                    if msg:
+                        log(msg)
+                elif status == "budget_exceeded":
+                    deferred += 1
+                    if msg:
+                        log(f"WARN audio COS upload timeout: {msg}")
+                        consecutive_upload_failures += 1
+                elif status == "cos_upload_failed":
                     failed += 1
-                    log(f"WARN audio job exception: {exc}")
+                    consecutive_upload_failures += 1
+                    if msg:
+                        log(f"WARN audio COS upload failed: {msg}")
+                else:
+                    failed += 1
+                    if msg:
+                        log(f"WARN {msg}")
+            except Exception as exc:
+                failed += 1
+                log(f"WARN audio job exception: {exc}")
+
+            if consecutive_upload_failures >= 2:
+                remaining = len(to_process) - idx_job
+                deferred += remaining
+                log(
+                    f"WARN Podcast Audio [COS]: circuit breaker tripped after {consecutive_upload_failures} "
+                    f"consecutive COS upload failures; deferring remaining {remaining} episodes."
+                )
+                break
 
     for art in articles:
         au = (art.get("audioUrl") or "").strip()
@@ -1109,11 +1216,13 @@ def sync_article_html_blobs(
             "text/html; charset=utf-8",
             "public, max-age=86400",
             content_encoding="gzip",
+            max_attempts=2,
+            deadline=deadline,
         )
         return art, content_url, "uploaded"
 
     if jobs:
-        with ThreadPoolExecutor(max_workers=6) as pool:
+        with ThreadPoolExecutor(max_workers=4) as pool:
             futs = [pool.submit(upload_one, job) for job in jobs]
             for fut in as_completed(futs):
                 try:
@@ -1284,7 +1393,7 @@ def sync_origin_snapshots(
             with img_lock:
                 img_url_map[orig_url] = ""
             return ""
-        upload_bytes_cos(client, bucket, img_key, webp, "image/webp", "public, max-age=2592000")
+        upload_bytes_cos(client, bucket, img_key, webp, "image/webp", "public, max-age=2592000", max_attempts=2, deadline=deadline)
         with img_lock:
             existing_keys.add(img_key)
             img_url_map[orig_url] = cos_img
@@ -1439,11 +1548,13 @@ def sync_origin_snapshots(
             "text/html; charset=utf-8",
             "public, max-age=86400",
             content_encoding="gzip",
+            max_attempts=2,
+            deadline=deadline,
         )
         return art, snap_url, f"ok({len(gz) // 1024}KB)"
 
     if to_process:
-        with ThreadPoolExecutor(max_workers=8) as pool:
+        with ThreadPoolExecutor(max_workers=4) as pool:
             futs = [pool.submit(process_snapshot, job) for job in to_process]
             for fut in as_completed(futs):
                 try:
@@ -1470,7 +1581,7 @@ def sync_to_cos(
     dry_run: bool,
     max_new_audio: int = 25,
     max_new_snapshots: int = 60,
-    time_budget_sec: int = 960,
+    time_budget_sec: int = 900,
     verify_books_sha: bool = False,
 ) -> None:
     run_start = time.monotonic()
@@ -1503,7 +1614,7 @@ def sync_to_cos(
             "Region": cfg["region"],
             "SecretId": secret_id,
             "SecretKey": secret_key,
-            "Timeout": 60,
+            "Timeout": 35,
         }
         if cfg.get("upload_endpoint"):
             cos_cfg_kwargs["Endpoint"] = cfg["upload_endpoint"]
@@ -1558,7 +1669,7 @@ def sync_to_cos(
             public_base,
             existing_keys,
             dry_run,
-            deadline=stage_deadline(180.0),
+            deadline=stage_deadline(150.0),
         )
         log("Stage 2: sync_hot_podcast_audio...", run_start)
         sync_hot_podcast_audio(
@@ -1570,7 +1681,7 @@ def sync_to_cos(
             existing_keys,
             dry_run,
             max_new_audio=max_new_audio,
-            deadline=stage_deadline(300.0),
+            deadline=stage_deadline(240.0),
         )
         log("Stage 3: sync_article_html_blobs...", run_start)
         sync_article_html_blobs(
@@ -1581,7 +1692,7 @@ def sync_to_cos(
             public_base,
             existing_keys,
             dry_run,
-            deadline=stage_deadline(180.0),
+            deadline=stage_deadline(150.0),
         )
         log("Stage 4: sync_origin_snapshots...", run_start)
         sync_origin_snapshots(
@@ -1593,7 +1704,7 @@ def sync_to_cos(
             existing_keys,
             dry_run,
             max_new_snapshots=max_new_snapshots,
-            deadline=stage_deadline(210.0),
+            deadline=stage_deadline(180.0),
         )
 
         rewritten_curated_bytes = json.dumps(payload_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -1649,7 +1760,9 @@ def sync_to_cos(
 
     # 2. Upload root files and books/
     log("Stage 5: upload root JSON & books/...", run_start)
-    rel_paths = collect_sync_files(repo_root)
+    raw_rel_paths = collect_sync_files(repo_root)
+    priority_order = ["index.json", "manifest.json", "index.html", "books/catalog.json", "curated_articles.json"]
+    rel_paths = [p for p in priority_order if p in raw_rel_paths] + [p for p in raw_rel_paths if p not in priority_order]
     uploaded = 0
     skipped = 0
 
@@ -1691,7 +1804,7 @@ def sync_to_cos(
                 except Exception:
                     pass
 
-        max_attempts = 4 if rel_path in CRITICAL_ROOT_FILES else 2
+        is_critical = rel_path in CRITICAL_ROOT_FILES
         upload_bytes_cos(
             client,
             cfg["bucket"],
@@ -1701,7 +1814,9 @@ def sync_to_cos(
             cache_ctrl,
             content_encoding=content_encoding,
             sha256=sha256,
-            max_attempts=max_attempts,
+            max_attempts=3 if is_critical else 2,
+            deadline=None,
+            part_retries=4 if is_critical else 2,
         )
         log(f"UPLOADED (COS): {object_key} ({len(payload)} bytes)", run_start)
         uploaded += 1
@@ -1736,8 +1851,8 @@ def main() -> None:
     parser.add_argument(
         "--time-budget-sec",
         type=int,
-        default=960,
-        help="Total COS sync time budget in seconds (0 disables budget; default: 960).",
+        default=900,
+        help="Total COS sync time budget in seconds (0 disables budget; default: 900).",
     )
     parser.add_argument(
         "--verify-books-sha",

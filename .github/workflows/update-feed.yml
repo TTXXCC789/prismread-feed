@@ -17,6 +17,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: update-feed-cos
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
@@ -100,7 +104,7 @@ jobs:
             exit 0
           fi
           python -m pip install cos-python-sdk-v5
-          EXTRA_ARGS="--max-new-audio 15 --max-new-snapshots 25 --time-budget-sec 960"
+          EXTRA_ARGS="--max-new-audio 10 --max-new-snapshots 25 --time-budget-sec 900"
           if [ "${{ github.event_name }}" = "push" ]; then
             EXTRA_ARGS="$EXTRA_ARGS --verify-books-sha"
           fi
