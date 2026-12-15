@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-12-14 08:59 UTC",
+  "updatedAt": "2026-12-15 05:03 UTC",
   "totalSources": 90,
-  "succeededSources": 87,
-  "totalArticles": 808,
+  "succeededSources": 89,
+  "totalArticles": 826,
   "groupCounts": {
-    "人文": 94,
-    "社会": 108,
-    "地理": 40,
-    "心理": 90,
-    "商业": 104,
     "科技": 159,
+    "商业": 114,
+    "社会": 108,
+    "人文": 94,
+    "地理": 40,
+    "心理": 98,
     "播客": 213
   },
   "sources": [
@@ -19,7 +19,7 @@
       "xmlUrl": "https://aeon.co/feed.rss",
       "ok": true,
       "count": 10,
-      "elapsedMs": 2859,
+      "elapsedMs": 2263,
       "error": ""
     },
     {
@@ -28,7 +28,7 @@
       "xmlUrl": "https://sive.rs/articles.xml",
       "ok": true,
       "count": 10,
-      "elapsedMs": 486,
+      "elapsedMs": 482,
       "error": ""
     },
     {
@@ -37,7 +37,7 @@
       "xmlUrl": "https://daily.jstor.org/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 244,
+      "elapsedMs": 153,
       "error": ""
     },
     {
@@ -46,7 +46,7 @@
       "xmlUrl": "https://lithub.com/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 486,
+      "elapsedMs": 400,
       "error": ""
     },
     {
@@ -55,7 +55,7 @@
       "xmlUrl": "https://longreads.com/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 1402,
+      "elapsedMs": 1678,
       "error": ""
     },
     {
@@ -64,7 +64,7 @@
       "xmlUrl": "https://moretothat.com/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 195,
+      "elapsedMs": 151,
       "error": ""
     },
     {
@@ -73,7 +73,7 @@
       "xmlUrl": "https://www.openculture.com/feed",
       "ok": true,
       "count": 8,
-      "elapsedMs": 592,
+      "elapsedMs": 535,
       "error": ""
     },
     {
@@ -82,7 +82,7 @@
       "xmlUrl": "https://www.themarginalian.org/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 944,
+      "elapsedMs": 623,
       "error": ""
     },
     {
@@ -91,7 +91,7 @@
       "xmlUrl": "https://themillions.com/feed",
       "ok": true,
       "count": 8,
-      "elapsedMs": 1021,
+      "elapsedMs": 390,
       "error": ""
     },
     {
@@ -100,7 +100,7 @@
       "xmlUrl": "https://www.theparisreview.org/blog/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 144,
+      "elapsedMs": 356,
       "error": ""
     },
     {
@@ -109,7 +109,7 @@
       "xmlUrl": "https://publicdomainreview.org/rss.xml",
       "ok": true,
       "count": 8,
-      "elapsedMs": 8381,
+      "elapsedMs": 6933,
       "error": ""
     },
     {
@@ -118,7 +118,7 @@
       "xmlUrl": "https://awealthofcommonsense.com/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 144,
+      "elapsedMs": 108,
       "error": ""
     },
     {
@@ -127,7 +127,7 @@
       "xmlUrl": "https://www.ben-evans.com/benedictevans?format=rss",
       "ok": true,
       "count": 8,
-      "elapsedMs": 568,
+      "elapsedMs": 512,
       "error": ""
     },
     {
@@ -136,7 +136,7 @@
       "xmlUrl": "https://feeds.feedburner.com/collabfund",
       "ok": true,
       "count": 8,
-      "elapsedMs": 279,
+      "elapsedMs": 300,
       "error": ""
     },
     {
@@ -145,7 +145,7 @@
       "xmlUrl": "https://commoncog.com/rss/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 1814,
+      "elapsedMs": 2080,
       "error": ""
     },
     {
@@ -154,7 +154,7 @@
       "xmlUrl": "https://fortune.com/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 415,
+      "elapsedMs": 288,
       "error": ""
     },
     {
@@ -163,7 +163,7 @@
       "xmlUrl": "https://lethain.com/feeds/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 298,
+      "elapsedMs": 81,
       "error": ""
     },
     {
@@ -172,7 +172,7 @@
       "xmlUrl": "https://insight.kellogg.northwestern.edu/feed/rss",
       "ok": true,
       "count": 8,
-      "elapsedMs": 1234,
+      "elapsedMs": 982,
       "error": ""
     },
     {
@@ -181,7 +181,7 @@
       "xmlUrl": "https://sloanreview.mit.edu/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 580,
+      "elapsedMs": 404,
       "error": ""
     },
     {
@@ -190,7 +190,7 @@
       "xmlUrl": "https://modern-mba.com/feed.xml",
       "ok": true,
       "count": 10,
-      "elapsedMs": 238,
+      "elapsedMs": 273,
       "error": ""
     },
     {
@@ -199,7 +199,7 @@
       "xmlUrl": "https://www.noahpinion.blog/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1045,
+      "elapsedMs": 748,
       "error": ""
     },
     {
@@ -208,7 +208,16 @@
       "xmlUrl": "https://www.notboring.co/feed",
       "ok": true,
       "count": 8,
-      "elapsedMs": 857,
+      "elapsedMs": 1010,
+      "error": ""
+    },
+    {
+      "title": "QualityInspection.org",
+      "groupName": "商业",
+      "xmlUrl": "https://qualityinspection.org/feed/",
+      "ok": true,
+      "count": 10,
+      "elapsedMs": 503,
       "error": ""
     },
     {
@@ -217,7 +226,7 @@
       "xmlUrl": "https://seths.blog/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 621,
+      "elapsedMs": 678,
       "error": ""
     },
     {
@@ -226,7 +235,7 @@
       "xmlUrl": "https://www.anthropocenemagazine.org/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 425,
+      "elapsedMs": 299,
       "error": ""
     },
     {
@@ -235,7 +244,7 @@
       "xmlUrl": "https://www.atlasobscura.com/feeds/latest",
       "ok": true,
       "count": 8,
-      "elapsedMs": 749,
+      "elapsedMs": 175,
       "error": ""
     },
     {
@@ -244,7 +253,7 @@
       "xmlUrl": "https://www.thisiscolossal.com/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 511,
+      "elapsedMs": 419,
       "error": ""
     },
     {
@@ -253,7 +262,7 @@
       "xmlUrl": "https://www.outsideonline.com/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 2308,
+      "elapsedMs": 1633,
       "error": ""
     },
     {
@@ -262,7 +271,16 @@
       "xmlUrl": "https://www.biographic.com/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 654,
+      "elapsedMs": 2641,
+      "error": ""
+    },
+    {
+      "title": "Behavioral Scientist",
+      "groupName": "心理",
+      "xmlUrl": "https://behavioralscientist.org/feed/",
+      "ok": true,
+      "count": 8,
+      "elapsedMs": 808,
       "error": ""
     },
     {
@@ -271,7 +289,7 @@
       "xmlUrl": "https://bigthink.com/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 2934,
+      "elapsedMs": 3427,
       "error": ""
     },
     {
@@ -280,7 +298,7 @@
       "xmlUrl": "https://www.experimental-history.com/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 994,
+      "elapsedMs": 810,
       "error": ""
     },
     {
@@ -289,7 +307,7 @@
       "xmlUrl": "https://greatergood.berkeley.edu/rss",
       "ok": true,
       "count": 8,
-      "elapsedMs": 3786,
+      "elapsedMs": 4185,
       "error": ""
     },
     {
@@ -298,7 +316,7 @@
       "xmlUrl": "https://feeds.npr.org/1128/rss.xml",
       "ok": true,
       "count": 8,
-      "elapsedMs": 2610,
+      "elapsedMs": 2213,
       "error": ""
     },
     {
@@ -307,7 +325,7 @@
       "xmlUrl": "https://nesslabs.com/feed",
       "ok": true,
       "count": 8,
-      "elapsedMs": 513,
+      "elapsedMs": 716,
       "error": ""
     },
     {
@@ -316,7 +334,7 @@
       "xmlUrl": "https://neurosciencenews.com/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1897,
+      "elapsedMs": 1839,
       "error": ""
     },
     {
@@ -325,7 +343,7 @@
       "xmlUrl": "https://www.spring.org.uk/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 5744,
+      "elapsedMs": 4311,
       "error": ""
     },
     {
@@ -334,7 +352,7 @@
       "xmlUrl": "https://www.psypost.org/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 165,
+      "elapsedMs": 171,
       "error": ""
     },
     {
@@ -343,7 +361,7 @@
       "xmlUrl": "https://psyche.co/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 2455,
+      "elapsedMs": 1937,
       "error": ""
     },
     {
@@ -352,7 +370,7 @@
       "xmlUrl": "https://www.scotthyoung.com/blog/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 549,
+      "elapsedMs": 618,
       "error": ""
     },
     {
@@ -361,7 +379,7 @@
       "xmlUrl": "https://feeds.transistor.fm/acquired",
       "ok": true,
       "count": 10,
-      "elapsedMs": 417,
+      "elapsedMs": 308,
       "error": ""
     },
     {
@@ -370,7 +388,7 @@
       "xmlUrl": "https://allinchamathjason.libsyn.com/rss",
       "ok": true,
       "count": 8,
-      "elapsedMs": 1235,
+      "elapsedMs": 894,
       "error": ""
     },
     {
@@ -379,7 +397,7 @@
       "xmlUrl": "https://www.dwarkesh.com/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1787,
+      "elapsedMs": 1324,
       "error": ""
     },
     {
@@ -388,7 +406,7 @@
       "xmlUrl": "https://feeds.simplecast.com/Y8lFbOT4",
       "ok": true,
       "count": 8,
-      "elapsedMs": 318,
+      "elapsedMs": 495,
       "error": ""
     },
     {
@@ -397,7 +415,7 @@
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/cold-call",
       "ok": true,
       "count": 15,
-      "elapsedMs": 589,
+      "elapsedMs": 448,
       "error": ""
     },
     {
@@ -406,7 +424,7 @@
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/ideacast",
       "ok": true,
       "count": 25,
-      "elapsedMs": 558,
+      "elapsedMs": 352,
       "error": ""
     },
     {
@@ -415,7 +433,7 @@
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/on-leadership",
       "ok": true,
       "count": 15,
-      "elapsedMs": 480,
+      "elapsedMs": 354,
       "error": ""
     },
     {
@@ -424,7 +442,7 @@
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/on-strategy",
       "ok": true,
       "count": 15,
-      "elapsedMs": 608,
+      "elapsedMs": 418,
       "error": ""
     },
     {
@@ -433,7 +451,7 @@
       "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/women-at-work",
       "ok": true,
       "count": 15,
-      "elapsedMs": 724,
+      "elapsedMs": 379,
       "error": ""
     },
     {
@@ -442,7 +460,7 @@
       "xmlUrl": "https://feeds.simplecast.com/l2i9YnTd",
       "ok": true,
       "count": 10,
-      "elapsedMs": 240,
+      "elapsedMs": 105,
       "error": ""
     },
     {
@@ -451,7 +469,7 @@
       "xmlUrl": "https://feeds.megaphone.fm/hubermanlab",
       "ok": true,
       "count": 8,
-      "elapsedMs": 513,
+      "elapsedMs": 171,
       "error": ""
     },
     {
@@ -460,7 +478,7 @@
       "xmlUrl": "https://lexfridman.com/feed/podcast/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 766,
+      "elapsedMs": 569,
       "error": ""
     },
     {
@@ -469,7 +487,7 @@
       "xmlUrl": "https://feeds.npr.org/510318/podcast.xml",
       "ok": true,
       "count": 10,
-      "elapsedMs": 193,
+      "elapsedMs": 141,
       "error": ""
     },
     {
@@ -478,7 +496,7 @@
       "xmlUrl": "https://feeds.npr.org/510289/podcast.xml",
       "ok": true,
       "count": 10,
-      "elapsedMs": 335,
+      "elapsedMs": 299,
       "error": ""
     },
     {
@@ -487,7 +505,7 @@
       "xmlUrl": "https://feeds.feedburner.com/TEDTalks_audio",
       "ok": true,
       "count": 10,
-      "elapsedMs": 749,
+      "elapsedMs": 683,
       "error": ""
     },
     {
@@ -496,7 +514,7 @@
       "xmlUrl": "https://feeds.simplecast.com/82FI35Px",
       "ok": true,
       "count": 8,
-      "elapsedMs": 562,
+      "elapsedMs": 392,
       "error": ""
     },
     {
@@ -505,7 +523,7 @@
       "xmlUrl": "https://feeds.megaphone.fm/FSMI7575968096",
       "ok": true,
       "count": 10,
-      "elapsedMs": 765,
+      "elapsedMs": 540,
       "error": ""
     },
     {
@@ -514,7 +532,7 @@
       "xmlUrl": "https://feeds.megaphone.fm/GLT4787413333",
       "ok": true,
       "count": 8,
-      "elapsedMs": 754,
+      "elapsedMs": 665,
       "error": ""
     },
     {
@@ -523,7 +541,7 @@
       "xmlUrl": "https://feeds.transistor.fm/think-fast-talk-smart-communication-techniques",
       "ok": true,
       "count": 10,
-      "elapsedMs": 641,
+      "elapsedMs": 363,
       "error": ""
     },
     {
@@ -532,7 +550,7 @@
       "xmlUrl": "https://feeds.bbci.co.uk/news/world/rss.xml",
       "ok": true,
       "count": 10,
-      "elapsedMs": 2546,
+      "elapsedMs": 1747,
       "error": ""
     },
     {
@@ -541,7 +559,7 @@
       "xmlUrl": "https://letters.thedankoe.com/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1123,
+      "elapsedMs": 679,
       "error": ""
     },
     {
@@ -550,7 +568,7 @@
       "xmlUrl": "https://read.first1000.co/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 706,
+      "elapsedMs": 455,
       "error": ""
     },
     {
@@ -559,7 +577,7 @@
       "xmlUrl": "https://nathanbarry.com/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 2947,
+      "elapsedMs": 3130,
       "error": ""
     },
     {
@@ -568,7 +586,7 @@
       "xmlUrl": "https://www.noemamag.com/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 736,
+      "elapsedMs": 610,
       "error": ""
     },
     {
@@ -577,7 +595,7 @@
       "xmlUrl": "https://ourworldindata.org/atom.xml",
       "ok": true,
       "count": 8,
-      "elapsedMs": 1705,
+      "elapsedMs": 2062,
       "error": ""
     },
     {
@@ -586,7 +604,7 @@
       "xmlUrl": "https://www.pewresearch.org/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 9551,
+      "elapsedMs": 10660,
       "error": ""
     },
     {
@@ -595,7 +613,7 @@
       "xmlUrl": "https://reasonstobecheerful.world/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 931,
+      "elapsedMs": 206,
       "error": ""
     },
     {
@@ -604,7 +622,7 @@
       "xmlUrl": "https://restofworld.org/feed/latest/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 3479,
+      "elapsedMs": 2108,
       "error": ""
     },
     {
@@ -613,7 +631,7 @@
       "xmlUrl": "https://theconversation.com/global/topics/sociology-349/articles.atom",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1579,
+      "elapsedMs": 1859,
       "error": ""
     },
     {
@@ -622,7 +640,7 @@
       "xmlUrl": "https://www.vox.com/rss/index.xml",
       "ok": true,
       "count": 8,
-      "elapsedMs": 190,
+      "elapsedMs": 226,
       "error": ""
     },
     {
@@ -631,7 +649,7 @@
       "xmlUrl": "https://worksinprogress.co/rss.xml",
       "ok": true,
       "count": 8,
-      "elapsedMs": 3728,
+      "elapsedMs": 2439,
       "error": ""
     },
     {
@@ -640,7 +658,7 @@
       "xmlUrl": "https://feeds.simplecast.com/BqbsxVfO",
       "ok": true,
       "count": 10,
-      "elapsedMs": 387,
+      "elapsedMs": 273,
       "error": ""
     },
     {
@@ -649,7 +667,7 @@
       "xmlUrl": "https://feeds.arstechnica.com/arstechnica/index",
       "ok": true,
       "count": 8,
-      "elapsedMs": 1341,
+      "elapsedMs": 887,
       "error": ""
     },
     {
@@ -658,7 +676,7 @@
       "xmlUrl": "https://www.asimov.press/feed",
       "ok": true,
       "count": 8,
-      "elapsedMs": 1023,
+      "elapsedMs": 1028,
       "error": ""
     },
     {
@@ -667,7 +685,7 @@
       "xmlUrl": "https://asteriskmag.com/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 389,
+      "elapsedMs": 378,
       "error": ""
     },
     {
@@ -676,7 +694,7 @@
       "xmlUrl": "https://www.construction-physics.com/feed",
       "ok": true,
       "count": 10,
-      "elapsedMs": 578,
+      "elapsedMs": 795,
       "error": ""
     },
     {
@@ -685,7 +703,7 @@
       "xmlUrl": "https://hnrss.org/frontpage",
       "ok": true,
       "count": 12,
-      "elapsedMs": 319,
+      "elapsedMs": 359,
       "error": ""
     },
     {
@@ -694,7 +712,7 @@
       "xmlUrl": "https://spectrum.ieee.org/feeds/feed.rss",
       "ok": true,
       "count": 8,
-      "elapsedMs": 510,
+      "elapsedMs": 427,
       "error": ""
     },
     {
@@ -703,7 +721,7 @@
       "xmlUrl": "https://www.technologyreview.com/feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 398,
+      "elapsedMs": 321,
       "error": ""
     },
     {
@@ -712,7 +730,7 @@
       "xmlUrl": "https://www.nature.com/nature.rss",
       "ok": true,
       "count": 8,
-      "elapsedMs": 13067,
+      "elapsedMs": 10012,
       "error": ""
     },
     {
@@ -721,7 +739,7 @@
       "xmlUrl": "https://nautil.us/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 4798,
+      "elapsedMs": 3654,
       "error": ""
     },
     {
@@ -730,7 +748,7 @@
       "xmlUrl": "https://phys.org/rss-feed/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 1757,
+      "elapsedMs": 694,
       "error": ""
     },
     {
@@ -739,7 +757,7 @@
       "xmlUrl": "https://www.quantamagazine.org/feed/",
       "ok": true,
       "count": 5,
-      "elapsedMs": 5538,
+      "elapsedMs": 2554,
       "error": ""
     },
     {
@@ -748,7 +766,7 @@
       "xmlUrl": "https://www.sciencenews.org/feed",
       "ok": true,
       "count": 8,
-      "elapsedMs": 514,
+      "elapsedMs": 637,
       "error": ""
     },
     {
@@ -757,7 +775,7 @@
       "xmlUrl": "https://simonwillison.net/atom/everything/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1734,
+      "elapsedMs": 963,
       "error": ""
     },
     {
@@ -766,7 +784,7 @@
       "xmlUrl": "https://techcrunch.com/feed/",
       "ok": true,
       "count": 10,
-      "elapsedMs": 1978,
+      "elapsedMs": 1593,
       "error": ""
     },
     {
@@ -775,7 +793,7 @@
       "xmlUrl": "https://thegradient.pub/rss/",
       "ok": true,
       "count": 8,
-      "elapsedMs": 1543,
+      "elapsedMs": 626,
       "error": ""
     },
     {
@@ -784,7 +802,7 @@
       "xmlUrl": "https://www.theverge.com/rss/index.xml",
       "ok": true,
       "count": 10,
-      "elapsedMs": 2245,
+      "elapsedMs": 1966,
       "error": ""
     },
     {
@@ -793,26 +811,8 @@
       "xmlUrl": "https://www.wired.com/feed/rss",
       "ok": true,
       "count": 8,
-      "elapsedMs": 3037,
+      "elapsedMs": 1860,
       "error": ""
-    },
-    {
-      "title": "QualityInspection.org",
-      "groupName": "商业",
-      "xmlUrl": "https://qualityinspection.org/feed/",
-      "ok": false,
-      "count": 0,
-      "elapsedMs": 202,
-      "error": "HTTP Error 415: Unsupported Media Type"
-    },
-    {
-      "title": "Behavioral Scientist",
-      "groupName": "心理",
-      "xmlUrl": "https://behavioralscientist.org/feed/",
-      "ok": false,
-      "count": 0,
-      "elapsedMs": 254,
-      "error": "HTTP Error 415: Unsupported Media Type"
     },
     {
       "title": "LSE Business Review",
@@ -820,7 +820,7 @@
       "xmlUrl": "https://blogs.lse.ac.uk/businessreview/feed/",
       "ok": false,
       "count": 0,
-      "elapsedMs": 314,
+      "elapsedMs": 219,
       "error": "no element found: line 1, column 0"
     }
   ]
