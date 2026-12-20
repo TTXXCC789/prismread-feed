@@ -44,6 +44,8 @@ jobs:
 
       - name: Fetch and build curated_articles.json & index.json
         if: ${{ github.event_name != 'push' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 scripts/sync_curated_relay.py --sources scripts/relay_sources.json --out-dir .
           python3 - << 'PYEOF'

@@ -2,8 +2,60 @@
   "version": 1,
   "feedTitle": "PrismRead 文章中转",
   "groupName": "文章中转",
-  "maxTotalArticles": 1100,
+  "maxTotalArticles": 1200,
   "sources": [
+    {
+      "title": "The Economist",
+      "groupName": "商业",
+      "xmlUrl": "https://prismread.local/feeds/01_economist.xml",
+      "htmlUrl": "https://www.economist.com/",
+      "sourceType": "github_epub_magazine",
+      "githubRepo": "hehonghui/awesome-english-ebooks",
+      "githubBranch": "master",
+      "githubDir": "01_economist",
+      "rsshubRoute": "/economist/latest",
+      "maxItems": 20,
+      "fetchFullText": false
+    },
+    {
+      "title": "The New Yorker",
+      "groupName": "商业",
+      "xmlUrl": "https://prismread.local/feeds/02_new_yorker.xml",
+      "htmlUrl": "https://www.newyorker.com/",
+      "sourceType": "github_epub_magazine",
+      "githubRepo": "hehonghui/awesome-english-ebooks",
+      "githubBranch": "master",
+      "githubDir": "02_new_yorker",
+      "rsshubRoute": "/newyorker/latest",
+      "maxItems": 18,
+      "fetchFullText": false
+    },
+    {
+      "title": "The Atlantic",
+      "groupName": "商业",
+      "xmlUrl": "https://prismread.local/feeds/04_atlantic.xml",
+      "htmlUrl": "https://www.theatlantic.com/",
+      "sourceType": "github_epub_magazine",
+      "githubRepo": "hehonghui/awesome-english-ebooks",
+      "githubBranch": "master",
+      "githubDir": "04_atlantic",
+      "rsshubRoute": "/theatlantic/latest",
+      "maxItems": 18,
+      "fetchFullText": false
+    },
+    {
+      "title": "Wired Magazine",
+      "groupName": "商业",
+      "xmlUrl": "https://prismread.local/feeds/05_wired.xml",
+      "htmlUrl": "https://www.wired.com/",
+      "sourceType": "github_epub_magazine",
+      "githubRepo": "hehonghui/awesome-english-ebooks",
+      "githubBranch": "master",
+      "githubDir": "05_wired",
+      "rsshubRoute": "/wired/latest",
+      "maxItems": 18,
+      "fetchFullText": false
+    },
     {
       "title": "HBR IdeaCast",
       "groupName": "播客",
@@ -724,5 +776,10 @@
       "maxItems": 8,
       "fetchFullText": false
     }
+  ],
+  "rsshubBaseUrls": [
+    "https://rsshub.app",
+    "https://rsshub.rssforever.com",
+    "https://hub.slarker.me"
   ]
 }

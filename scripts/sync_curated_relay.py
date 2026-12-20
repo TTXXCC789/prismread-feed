@@ -12,15 +12,18 @@ import concurrent.futures
 import email.utils
 import hashlib
 import html
+import io
 import json
 import os
+import posixpath
 import re
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+import zipfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +37,61 @@ USER_AGENT = (
 MAX_CONTENT_HTML_CHARS = 80_000
 MAX_FULLTEXT_BACKFILL_PER_SOURCE = 8
 MIN_FULLTEXT_WORDS_THRESHOLD = 140
+MIN_NON_PODCAST_ADMISSION_WORDS = 100
+MIN_EPUB_ARTICLE_WORDS = 120
+DEFAULT_MEDIA_PUBLIC_BASE = "https://prismread-1475116911.cos.ap-shanghai.myqcloud.com/prismread"
+DEFAULT_RSSHUB_BASE_URLS = (
+    "https://rsshub.app",
+    "https://rsshub.rssforever.com",
+    "https://hub.slarker.me",
+)
+PAYWALL_MARKERS = (
+    "this content is locked",
+    "please login or become a member",
+    "subscribe to continue reading",
+    "sign in to continue reading",
+)
+EPUB_SKIP_PATH_KEYWORDS = (
+    "cover",
+    "book_toc",
+    "ad_page",
+    "titlepage",
+    "masthead",
+    "copyright",
+    "toc.xhtml",
+    "toc.html",
+)
+EPUB_SKIP_TITLE_KEYWORDS = (
+    "table of contents",
+    "cover",
+    "cartoon:",
+    "copyright",
+    "masthead",
+)
+EPUB_AD_IMAGE_KEYWORDS = (
+    "en_dic",
+    "duolingo",
+    "notability",
+    "masthead",
+    "qrcode",
+    "wechat",
+    "awesome-english-ebooks",
+    "static_images/cover",
+    "ad_page",
+)
+EPUB_PROMO_TEXT_KEYWORDS = (
+    "关注公众号",
+    "微信公众号",
+    "awesome-english-ebooks",
+    "扫码关注",
+    "仅供学习交流",
+    "请勿用于商业",
+)
+ISSUE_DATE_RE = re.compile(r"(\d{4})[._-](\d{2})[._-](\d{2})")
+MAGAZINE_TITLE_SUFFIX_RE = re.compile(
+    r"\s*\|\s*(?:WIRED|The Economist|The New Yorker|The Atlantic)\s*$",
+    re.IGNORECASE,
+)
 
 BLOCKED_IMAGE_SUBSTRINGS = (
     "/_/stat",
@@ -76,6 +134,28 @@ def make_soup(markup: str) -> BeautifulSoup:
     return BeautifulSoup(markup, "html.parser")
 
 
+def fetch_url_bytes(
+    url: str,
+    timeout: int = 30,
+    extra_headers: dict[str, str] | None = None,
+) -> bytes:
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "*/*",
+    }
+    parsed_host = urllib.parse.urlparse(url).netloc.lower()
+    if parsed_host == "api.github.com":
+        headers["Accept"] = "application/vnd.github+json"
+        token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+    if extra_headers:
+        headers.update(extra_headers)
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
 def fetch_url_text(url: str, timeout: int = 20) -> str:
     req = urllib.request.Request(
         url,
@@ -95,6 +175,60 @@ def fetch_url_text(url: str, timeout: int = 20) -> str:
             return raw.decode(charset, errors="replace")
         except LookupError:
             return raw.decode("utf-8", errors="replace")
+
+
+def resolve_rsshub_base_urls(
+    cfg_urls: list[str] | None = None,
+    cli_urls: list[str] | None = None,
+) -> list[str]:
+    ordered: list[str] = []
+    seen: set[str] = set()
+    env_raw = (os.environ.get("RSSHUB_BASE_URLS") or "").strip()
+    candidates: list[str] = []
+    if cli_urls:
+        candidates.extend(cli_urls)
+    if env_raw:
+        candidates.extend(env_raw.split(","))
+    if cfg_urls:
+        candidates.extend(cfg_urls)
+    candidates.extend(DEFAULT_RSSHUB_BASE_URLS)
+    for item in candidates:
+        clean = (item or "").strip().rstrip("/")
+        if not clean or not clean.startswith(("http://", "https://")):
+            continue
+        if clean not in seen:
+            seen.add(clean)
+            ordered.append(clean)
+    return ordered
+
+
+def fetch_rsshub_xml(
+    route: str,
+    base_urls: list[str],
+    timeout: int = 20,
+) -> tuple[str, str]:
+    clean_route = (route or "").strip()
+    if not clean_route:
+        raise ValueError("Empty RSSHub route")
+    if not clean_route.startswith("/"):
+        clean_route = "/" + clean_route
+    errors: list[str] = []
+    for base in base_urls:
+        url = f"{base.rstrip('/')}{clean_route}"
+        try:
+            text = fetch_url_text(url, timeout=timeout)
+            stripped = (text or "").lstrip()
+            if stripped and (
+                "<rss" in stripped[:600].lower()
+                or "<feed" in stripped[:600].lower()
+                or "<item" in stripped[:4000].lower()
+                or "<entry" in stripped[:4000].lower()
+            ):
+                return text, url
+            errors.append(f"{base}: invalid XML feed")
+        except Exception as exc:
+            errors.append(f"{base}: {str(exc)[:80]}")
+    raise RuntimeError(f"All RSSHub instances failed for {clean_route}: {'; '.join(errors[:3])}")
 
 
 def local_name(tag: str) -> str:
@@ -332,6 +466,15 @@ def fetch_full_article_html(article_url: str, timeout: int = 12) -> tuple[str, s
     return cleaned_html, (og_img or body_img)
 
 
+def is_paywalled_or_locked_article(cleaned_html: str, word_count: int) -> bool:
+    if word_count >= 300:
+        return False
+    plain = clean_plain_text(cleaned_html).lower()
+    if not plain:
+        return True
+    return any(marker in plain for marker in PAYWALL_MARKERS)
+
+
 def is_locked_entry(el: ET.Element) -> bool:
     if (el.attrib.get("locked") or "").lower() == "true":
         return True
@@ -496,6 +639,13 @@ def parse_feed_items(source: dict[str, Any], xml_text: str) -> list[dict[str, An
         if not cleaned_html and summary_plain:
             cleaned_html = f"<p>{html.escape(summary_plain)}</p>"
 
+        if not (cleaned_html or "").strip() and not audio_url:
+            continue
+        if not is_podcast and not audio_url:
+            final_words = count_english_words(cleaned_html, summary_plain)
+            if is_paywalled_or_locked_article(cleaned_html, final_words) or final_words < MIN_NON_PODCAST_ADMISSION_WORDS:
+                continue
+
         final_image = upgrade_image_url(item_image or first_body_img or channel_artwork)
         pub_date_text, pub_time_ms = parse_pub_date(raw_date)
 
@@ -521,12 +671,558 @@ def parse_feed_items(source: dict[str, Any], xml_text: str) -> list[dict[str, An
     return parsed_articles
 
 
-def process_single_source(source: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def _extract_issue_date(issue_name: str) -> datetime | None:
+    m = ISSUE_DATE_RE.search(issue_name or "")
+    if not m:
+        return None
+    try:
+        return datetime(
+            int(m.group(1)),
+            int(m.group(2)),
+            int(m.group(3)),
+            8,
+            0,
+            tzinfo=timezone.utc,
+        )
+    except ValueError:
+        return None
+
+
+def _convert_image_to_webp_bytes(raw_bytes: bytes, max_width: int = 800) -> bytes | None:
+    if not raw_bytes or len(raw_bytes) < 1024:
+        return None
+    try:
+        from PIL import Image  # type: ignore
+
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img = img.convert("RGB")
+            if img.width > max_width:
+                ratio = max_width / img.width
+                img = img.resize((max_width, max(1, int(img.height * ratio))), Image.LANCZOS)
+            out = io.BytesIO()
+            img.save(out, "WEBP", quality=78, method=5)
+            return out.getvalue()
+    except Exception:
+        return None
+
+
+def _write_magazine_webp(
+    raw_bytes: bytes,
+    out_dir: Path | None,
+    media_public_base: str,
+) -> tuple[str, str]:
+    """Convert raw image bytes to WebP, persist under <out_dir>/magazine_media/, return (public_url, local_rel)."""
+    webp_bytes = _convert_image_to_webp_bytes(raw_bytes)
+    if not webp_bytes:
+        return "", ""
+    sha16 = hashlib.sha256(webp_bytes).hexdigest()[:16]
+    filename = f"{sha16}.webp"
+    local_rel = f"magazine_media/{filename}"
+    if out_dir is not None:
+        media_dir = out_dir / "magazine_media"
+        media_dir.mkdir(parents=True, exist_ok=True)
+        dest = media_dir / filename
+        if not dest.is_file():
+            dest.write_bytes(webp_bytes)
+    public_base = (media_public_base or DEFAULT_MEDIA_PUBLIC_BASE).rstrip("/")
+    return f"{public_base}/media/covers/{filename}", local_rel
+
+
+def _normalize_zip_member(base_dir: str, rel_href: str, name_map: dict[str, str]) -> str:
+    clean_href = urllib.parse.unquote((rel_href or "").split("#", 1)[0].split("?", 1)[0]).strip()
+    if not clean_href or clean_href.startswith(("http://", "https://", "data:", "mailto:")):
+        return ""
+    candidates: list[str] = []
+    if clean_href.startswith("/"):
+        candidates.append(posixpath.normpath(clean_href.lstrip("/")))
+    elif base_dir:
+        candidates.append(posixpath.normpath(posixpath.join(base_dir, clean_href)))
+    candidates.append(posixpath.normpath(clean_href))
+    for cand in candidates:
+        low = cand.lower()
+        if low in name_map:
+            return name_map[low]
+    return ""
+
+
+def _collect_ncx_leaf_entries(ncx_bytes: bytes, ncx_path: str, name_map: dict[str, str]) -> list[tuple[str, str, str]]:
+    """Return list of (section, title, zip_member_path) from leaf <navPoint> entries."""
+    ncx_dir = posixpath.dirname(ncx_path)
+    root = ET.fromstring(ncx_bytes)
+    entries: list[tuple[str, str, str]] = []
+
+    def walk(node: ET.Element, ancestors: list[str]) -> None:
+        child_nps = [c for c in list(node) if local_name(c.tag) == "navpoint"]
+        if local_name(node.tag) != "navpoint":
+            for child in child_nps:
+                walk(child, ancestors)
+            return
+
+        label = ""
+        src = ""
+        for child in list(node):
+            ln = local_name(child.tag)
+            if ln == "navlabel":
+                label = re.sub(r"\s+", " ", "".join(child.itertext())).strip()
+            elif ln == "content":
+                src = (child.attrib.get("src") or "").strip()
+
+        if child_nps:
+            next_ancestors = ancestors + ([label] if label else [])
+            for child in child_nps:
+                walk(child, next_ancestors)
+        else:
+            member = _normalize_zip_member(ncx_dir, src, name_map)
+            section = ancestors[-1] if ancestors else ""
+            if member and label:
+                entries.append((section, label, member))
+
+    nav_map = next((el for el in root.iter() if local_name(el.tag) == "navmap"), root)
+    walk(nav_map, [])
+    return entries
+
+
+def _collect_opf_spine_entries(opf_bytes: bytes, opf_path: str, name_map: dict[str, str]) -> list[tuple[str, str, str]]:
+    opf_dir = posixpath.dirname(opf_path)
+    root = ET.fromstring(opf_bytes)
+    manifest: dict[str, str] = {}
+    for item in root.iter():
+        if local_name(item.tag) == "item":
+            iid = item.attrib.get("id") or ""
+            href = item.attrib.get("href") or ""
+            mtype = (item.attrib.get("media-type") or "").lower()
+            if iid and href and ("html" in mtype or href.lower().endswith((".html", ".xhtml", ".htm"))):
+                manifest[iid] = href
+    entries: list[tuple[str, str, str]] = []
+    for ref in root.iter():
+        if local_name(ref.tag) == "itemref":
+            idref = ref.attrib.get("idref") or ""
+            href = manifest.get(idref) or ""
+            member = _normalize_zip_member(opf_dir, href, name_map)
+            if member:
+                entries.append(("", "", member))
+    return entries
+
+
+def _should_skip_epub_entry(member_path: str, title: str) -> bool:
+    low_path = member_path.lower()
+    low_title = (title or "").strip().lower()
+    if any(k in low_path for k in EPUB_SKIP_PATH_KEYWORDS):
+        return True
+    if any(k in low_title for k in EPUB_SKIP_TITLE_KEYWORDS):
+        return True
+    return False
+
+
+def _clean_magazine_title(raw_title: str) -> str:
+    cleaned = re.sub(r"\s+", " ", html.unescape(raw_title or "")).strip()
+    cleaned = MAGAZINE_TITLE_SUFFIX_RE.sub("", cleaned).strip()
+    return cleaned
+
+
+def _find_epub_cover_bytes(zf: zipfile.ZipFile, names: list[str]) -> bytes:
+    cover_candidates = [
+        n for n in names
+        if n.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+        and "cover" in posixpath.basename(n).lower()
+    ]
+    if cover_candidates:
+        cover_candidates.sort(key=lambda n: (len(n), n.lower()))
+        try:
+            data = zf.read(cover_candidates[0])
+            if len(data) >= 4096:
+                return data
+        except Exception:
+            pass
+    return b""
+
+
+def _clean_epub_article_html(
+    raw_html: str,
+    article_title: str,
+    member_path: str,
+    zf: zipfile.ZipFile,
+    name_map: dict[str, str],
+    out_dir: Path | None,
+    media_public_base: str,
+) -> tuple[str, str, str]:
+    """Clean one EPUB article HTML. Returns (cleaned_html, hero_img_url, hero_local_rel)."""
+    soup = make_soup(raw_html)
+    for bad in soup.find_all(["script", "style", "noscript", "nav", "header", "footer", "form", "svg", "button", "iframe"]):
+        bad.decompose()
+
+    # Remove Calibre navigation/feed/toc chrome containers
+    for tag in list(soup.find_all(True)):
+        if not isinstance(tag, Tag) or tag.attrs is None:
+            continue
+        cls = " ".join(tag.get("class") or []).lower()
+        tid = (tag.get("id") or "").lower()
+        if any(k in cls or k in tid for k in ("calibre_navbar", "calibre_feed", "calibre_toc", "navbar", "share", "social", "newsletter", "subscribe", "ad-container")):
+            tag.decompose()
+
+    # Remove duplicate leading h1/h2 matching the article title
+    norm_title = re.sub(r"[^a-z0-9]+", "", (article_title or "").lower())
+    container = soup.body or soup
+    first_heading = container.find(["h1", "h2"])
+    if first_heading is not None and norm_title:
+        norm_h = re.sub(r"[^a-z0-9]+", "", first_heading.get_text(" ", strip=True).lower())
+        if norm_h and (norm_h == norm_title or norm_h.startswith(norm_title) or norm_title.startswith(norm_h)):
+            first_heading.decompose()
+
+    # Remove promotional paragraphs
+    for p in list(container.find_all(["p", "div", "span"])):
+        if not isinstance(p, Tag) or p.attrs is None:
+            continue
+        txt = p.get_text(" ", strip=True).lower()
+        if txt and len(txt) < 200 and any(kw in txt for kw in EPUB_PROMO_TEXT_KEYWORDS):
+            if p.name == "p" or len(list(p.find_all("p"))) == 0:
+                p.decompose()
+
+    # Process images: keep first real article image (>= 12 KB) uploaded as WebP, strip ads & unuploaded relative images
+    member_dir = posixpath.dirname(member_path)
+    hero_url = ""
+    hero_local_rel = ""
+    for img in list(container.find_all("img")):
+        if not isinstance(img, Tag):
+            continue
+        src = (img.get("src") or "").strip()
+        low_src = src.lower()
+        if not src or any(kw in low_src for kw in EPUB_AD_IMAGE_KEYWORDS):
+            img.decompose()
+            continue
+        if src.startswith(("http://", "https://")):
+            if not is_valid_image_url(src, img):
+                img.decompose()
+                continue
+            if not hero_url:
+                hero_url = src
+            else:
+                img.decompose()
+            continue
+
+        # Internal EPUB relative image
+        if hero_url:
+            img.decompose()
+            continue
+        img_member = _normalize_zip_member(member_dir, src, name_map)
+        if not img_member or any(kw in img_member.lower() for kw in EPUB_AD_IMAGE_KEYWORDS):
+            img.decompose()
+            continue
+        try:
+            img_bytes = zf.read(img_member)
+        except Exception:
+            img.decompose()
+            continue
+        if len(img_bytes) < 12 * 1024:
+            img.decompose()
+            continue
+        pub_url, local_rel = _write_magazine_webp(img_bytes, out_dir, media_public_base)
+        if not pub_url:
+            img.decompose()
+            continue
+        hero_url = pub_url
+        hero_local_rel = local_rel
+        img["src"] = pub_url
+        img["loading"] = "lazy"
+        for attr in ("data-src", "data-original", "data-lazy-src", "srcset", "data-srcset", "style", "width", "height"):
+            if attr in img.attrs:
+                del img.attrs[attr]
+
+    # Strip dead internal anchor hrefs (keep text)
+    for a in container.find_all("a"):
+        href = (a.get("href") or "").strip()
+        if href and not href.startswith(("http://", "https://", "mailto:")):
+            del a.attrs["href"]
+
+    cleaned_html = "".join(str(ch) for ch in container.children).strip()
+    if len(cleaned_html) > MAX_CONTENT_HTML_CHARS:
+        cleaned_html = cleaned_html[:MAX_CONTENT_HTML_CHARS]
+    return cleaned_html, hero_url, hero_local_rel
+
+
+def parse_epub_magazine_articles(
+    source: dict[str, Any],
+    epub_bytes: bytes,
+    issue_dir: str,
+    out_dir: Path | None = None,
+    media_public_base: str = DEFAULT_MEDIA_PUBLIC_BASE,
+) -> list[dict[str, Any]]:
+    max_items = int(source.get("maxItems") or 18)
+    github_dir = (source.get("githubDir") or "magazine").strip()
+    feed_title = source["title"]
+    group_name = source["groupName"]
+    xml_url = source["xmlUrl"]
+
+    now_utc = datetime.now(timezone.utc)
+    issue_dt = _extract_issue_date(issue_dir) or now_utc
+    if issue_dt > now_utc:
+        issue_dt = now_utc
+    issue_date_label = issue_dt.strftime("%Y-%m-%d")
+
+    articles: list[dict[str, Any]] = []
+    seen_members: set[str] = set()
+
+    with zipfile.ZipFile(io.BytesIO(epub_bytes)) as zf:
+        names = zf.namelist()
+        name_map = {n.lower(): n for n in names}
+
+        cover_url = ""
+        cover_bytes = _find_epub_cover_bytes(zf, names)
+        if cover_bytes:
+            cover_url, _ = _write_magazine_webp(cover_bytes, out_dir, media_public_base)
+
+        ncx_paths = [n for n in names if n.lower().endswith(".ncx")]
+        opf_paths = [n for n in names if n.lower().endswith(".opf")]
+        raw_entries: list[tuple[str, str, str]] = []
+        if ncx_paths:
+            try:
+                raw_entries = _collect_ncx_leaf_entries(zf.read(ncx_paths[0]), ncx_paths[0], name_map)
+            except Exception:
+                raw_entries = []
+        if not raw_entries and opf_paths:
+            try:
+                raw_entries = _collect_opf_spine_entries(zf.read(opf_paths[0]), opf_paths[0], name_map)
+            except Exception:
+                raw_entries = []
+
+        for section, nav_title, member_path in raw_entries:
+            if len(articles) >= max_items:
+                break
+            if member_path in seen_members:
+                continue
+            seen_members.add(member_path)
+            if _should_skip_epub_entry(member_path, nav_title):
+                continue
+
+            try:
+                raw_html = zf.read(member_path).decode("utf-8", errors="replace")
+            except Exception:
+                continue
+
+            title = _clean_magazine_title(nav_title)
+            if not title:
+                t_soup = make_soup(raw_html)
+                t_tag = t_soup.find("title") or t_soup.find("h1")
+                title = _clean_magazine_title(elem_text(t_tag))
+            if not title or _should_skip_epub_entry(member_path, title):
+                continue
+
+            cleaned_html, hero_url, _ = _clean_epub_article_html(
+                raw_html=raw_html,
+                article_title=title,
+                member_path=member_path,
+                zf=zf,
+                name_map=name_map,
+                out_dir=out_dir,
+                media_public_base=media_public_base,
+            )
+            plain = clean_plain_text(cleaned_html)
+            word_count = len(WORD_TOKEN_RE.findall(plain))
+            if word_count < MIN_EPUB_ARTICLE_WORDS:
+                continue
+
+            sha12 = hashlib.sha256(f"{github_dir}|{issue_dir}|{member_path}|{title}".encode("utf-8")).hexdigest()[:12]
+            prefix = f"[{issue_date_label} · {section}] " if section else f"[{issue_date_label}] "
+            summary = (prefix + plain)[:280]
+            art_dt = issue_dt - timedelta(minutes=len(articles))
+            local_tz = datetime.now().astimezone().tzinfo or timezone.utc
+            pub_date_text = art_dt.astimezone(local_tz).strftime("%Y-%m-%d %H:%M")
+            pub_time_ms = int(art_dt.timestamp() * 1000)
+
+            articles.append(
+                {
+                    "guid": f"awesome-ebooks:{github_dir}:{issue_dir}:{sha12}",
+                    "feedXmlUrl": xml_url,
+                    "feedTitle": feed_title,
+                    "groupName": group_name,
+                    "title": title,
+                    "link": f"https://prismread.local/magazine/{github_dir}/{issue_dir}/{sha12}",
+                    "summary": summary,
+                    "contentHtml": cleaned_html,
+                    "pubDate": pub_date_text,
+                    "pubTimeMs": pub_time_ms,
+                    "imageUrl": hero_url or cover_url,
+                    "isPodcast": False,
+                    "audioUrl": "",
+                    "wordCount": word_count,
+                    "requiresOfflineHtml": True,
+                    "sourceOrigin": "awesome-english-ebooks",
+                    "issue": issue_dir,
+                }
+            )
+
+    return articles
+
+
+def _fetch_latest_github_epub(
+    repo: str,
+    branch: str,
+    github_dir: str,
+) -> tuple[bytes, str]:
+    api_base = f"https://api.github.com/repos/{repo}/contents"
+    listing_raw = fetch_url_bytes(f"{api_base}/{github_dir}?ref={branch}", timeout=25)
+    entries = json.loads(listing_raw.decode("utf-8"))
+    if not isinstance(entries, list):
+        raise RuntimeError(f"Unexpected GitHub listing for {github_dir}")
+
+    dirs = [e for e in entries if isinstance(e, dict) and e.get("type") == "dir" and e.get("name")]
+    dirs.sort(
+        key=lambda e: (_extract_issue_date(str(e["name"])) or datetime(1970, 1, 1, tzinfo=timezone.utc), str(e["name"])),
+        reverse=True,
+    )
+    if not dirs:
+        raise RuntimeError(f"No issue directories found in {repo}/{github_dir}")
+
+    last_err = ""
+    for d in dirs[:5]:
+        issue_name = str(d["name"])
+        try:
+            sub_raw = fetch_url_bytes(f"{api_base}/{github_dir}/{issue_name}?ref={branch}", timeout=25)
+            files = json.loads(sub_raw.decode("utf-8"))
+            if not isinstance(files, list):
+                continue
+            epub_item = next(
+                (f for f in files if isinstance(f, dict) and str(f.get("name") or "").lower().endswith(".epub")),
+                None,
+            )
+            if not epub_item:
+                continue
+            rel_path = str(epub_item.get("path") or f"{github_dir}/{issue_name}/{epub_item['name']}")
+            dl_candidates = [
+                str(epub_item.get("download_url") or "").strip(),
+                f"https://raw.githubusercontent.com/{repo}/{branch}/{rel_path}",
+                f"https://fastly.jsdelivr.net/gh/{repo}@{branch}/{rel_path}",
+            ]
+            for url in dl_candidates:
+                if not url:
+                    continue
+                try:
+                    data = fetch_url_bytes(url, timeout=90)
+                    if len(data) >= 32 * 1024 and data[:2] == b"PK":
+                        return data, issue_name
+                except Exception as exc:
+                    last_err = f"{url}: {str(exc)[:100]}"
+        except Exception as exc:
+            last_err = f"{issue_name}: {str(exc)[:100]}"
+    raise RuntimeError(f"No downloadable EPUB found for {repo}/{github_dir} ({last_err})")
+
+
+def process_github_epub_magazine_source(
+    source: dict[str, Any],
+    out_dir: Path | None,
+    media_public_base: str,
+    rsshub_base_urls: list[str],
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    started = time.time()
+    title = source["title"]
+    xml_url = source["xmlUrl"]
+    repo = (source.get("githubRepo") or "hehonghui/awesome-english-ebooks").strip()
+    branch = (source.get("githubBranch") or "master").strip()
+    github_dir = (source.get("githubDir") or "").strip()
+    rsshub_route = (source.get("rsshubRoute") or "").strip()
+
+    try:
+        epub_bytes, issue_dir = _fetch_latest_github_epub(repo, branch, github_dir)
+        articles = parse_epub_magazine_articles(
+            source=source,
+            epub_bytes=epub_bytes,
+            issue_dir=issue_dir,
+            out_dir=out_dir,
+            media_public_base=media_public_base,
+        )
+        if not articles:
+            raise RuntimeError(f"Parsed 0 articles from {github_dir}/{issue_dir}")
+        elapsed_ms = int((time.time() - started) * 1000)
+        return (
+            {
+                "title": title,
+                "groupName": source["groupName"],
+                "xmlUrl": xml_url,
+                "ok": True,
+                "count": len(articles),
+                "elapsedMs": elapsed_ms,
+                "error": "",
+                "sourceOrigin": "awesome-english-ebooks",
+                "issue": issue_dir,
+            },
+            articles,
+        )
+    except Exception as epub_exc:
+        if rsshub_route and rsshub_base_urls:
+            try:
+                xml_text, used_url = fetch_rsshub_xml(rsshub_route, rsshub_base_urls, timeout=20)
+                articles = parse_feed_items(source, xml_text)
+                for art in articles:
+                    art["requiresOfflineHtml"] = True
+                    art["sourceOrigin"] = "rsshub"
+                elapsed_ms = int((time.time() - started) * 1000)
+                return (
+                    {
+                        "title": title,
+                        "groupName": source["groupName"],
+                        "xmlUrl": xml_url,
+                        "ok": True,
+                        "count": len(articles),
+                        "elapsedMs": elapsed_ms,
+                        "error": f"EPUB fallback to RSSHub ({used_url}): {str(epub_exc)[:80]}",
+                        "sourceOrigin": "rsshub",
+                    },
+                    articles,
+                )
+            except Exception as rh_exc:
+                elapsed_ms = int((time.time() - started) * 1000)
+                return (
+                    {
+                        "title": title,
+                        "groupName": source["groupName"],
+                        "xmlUrl": xml_url,
+                        "ok": False,
+                        "count": 0,
+                        "elapsedMs": elapsed_ms,
+                        "error": f"EPUB: {str(epub_exc)[:90]} | RSSHub: {str(rh_exc)[:80]}",
+                    },
+                    [],
+                )
+        elapsed_ms = int((time.time() - started) * 1000)
+        return (
+            {
+                "title": title,
+                "groupName": source["groupName"],
+                "xmlUrl": xml_url,
+                "ok": False,
+                "count": 0,
+                "elapsedMs": elapsed_ms,
+                "error": str(epub_exc)[:180],
+            },
+            [],
+        )
+
+
+def process_single_source(
+    source: dict[str, Any],
+    out_dir: Path | None = None,
+    media_public_base: str = DEFAULT_MEDIA_PUBLIC_BASE,
+    rsshub_base_urls: list[str] | None = None,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    source_type = (source.get("sourceType") or "").strip().lower()
+    active_rsshub = rsshub_base_urls if rsshub_base_urls is not None else list(DEFAULT_RSSHUB_BASE_URLS)
+    if source_type == "github_epub_magazine":
+        return process_github_epub_magazine_source(
+            source=source,
+            out_dir=out_dir,
+            media_public_base=media_public_base,
+            rsshub_base_urls=active_rsshub,
+        )
+
     started = time.time()
     title = source["title"]
     xml_url = source["xmlUrl"]
     try:
-        xml_text = fetch_url_text(xml_url, timeout=20)
+        if source_type == "rsshub":
+            route = (source.get("rsshubRoute") or "").strip()
+            xml_text, _ = fetch_rsshub_xml(route, active_rsshub, timeout=20)
+        else:
+            xml_text = fetch_url_text(xml_url, timeout=20)
         articles = parse_feed_items(source, xml_text)
         elapsed_ms = int((time.time() - started) * 1000)
         return (
@@ -598,18 +1294,41 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="PrismRead Curated Article Relay Builder")
     parser.add_argument("--sources", default="scripts/relay_sources.json", help="Path to relay_sources.json")
     parser.add_argument("--out-dir", default="relay_dist", help="Output directory")
+    parser.add_argument(
+        "--media-public-base",
+        default=DEFAULT_MEDIA_PUBLIC_BASE,
+        help="Public COS/CDN base URL for extracted magazine covers & inline images",
+    )
+    parser.add_argument(
+        "--rsshub-base-urls",
+        default="",
+        help="Comma-separated RSSHub instance base URLs overriding defaults",
+    )
     args = parser.parse_args()
 
     cfg_path = Path(args.sources)
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     sources = cfg.get("sources") or []
     max_total = int(cfg.get("maxTotalArticles") or 260)
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cli_rsshub = [u.strip() for u in (args.rsshub_base_urls or "").split(",") if u.strip()]
+    rsshub_base_urls = resolve_rsshub_base_urls(cfg.get("rsshubBaseUrls") or [], cli_rsshub)
 
     reports: list[dict[str, Any]] = []
     all_articles: list[dict[str, Any]] = []
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        futures = [pool.submit(process_single_source, src) for src in sources]
+        futures = [
+            pool.submit(
+                process_single_source,
+                src,
+                out_dir,
+                args.media_public_base,
+                rsshub_base_urls,
+            )
+            for src in sources
+        ]
         for fut in concurrent.futures.as_completed(futures):
             rep, arts = fut.result()
             reports.append(rep)
@@ -669,6 +1388,12 @@ def main() -> int:
         entry["contentUrl"] = item.get("contentUrl", "")
         entry["cosAudioUrl"] = item.get("cosAudioUrl", "")
         entry["snapshotUrl"] = item.get("snapshotUrl", "")
+        if item.get("requiresOfflineHtml"):
+            entry["requiresOfflineHtml"] = True
+        if item.get("issue"):
+            entry["issue"] = item["issue"]
+        if item.get("sourceOrigin"):
+            entry["sourceOrigin"] = item["sourceOrigin"]
         index_articles.append(entry)
 
     sources_meta = []

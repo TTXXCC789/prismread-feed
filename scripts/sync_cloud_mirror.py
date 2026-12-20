@@ -906,6 +906,108 @@ def sync_hot_podcast_audio(
     )
 
 
+def sync_magazine_media_and_offline_html(
+    repo_root: Path,
+    articles: List[Dict[str, Any]],
+    client: Any,
+    bucket: str,
+    prefix: str,
+    public_base: str,
+    existing_cover_keys: Set[str],
+    existing_article_keys: Set[str],
+    dry_run: bool,
+    run_start: float,
+) -> None:
+    """Upload extracted magazine WebP images and offline HTML articles to COS."""
+    # 1. Upload magazine_media/*.webp -> media/covers/<filename>
+    media_dir = repo_root / "magazine_media"
+    media_uploaded = 0
+    media_skipped = 0
+    if media_dir.is_dir():
+        for webp_path in sorted(media_dir.glob("*.webp")):
+            obj_key = cos_object_key(prefix, f"media/covers/{webp_path.name}")
+            if obj_key in existing_cover_keys:
+                media_skipped += 1
+                continue
+            payload = webp_path.read_bytes()
+            if dry_run:
+                print(f"[DRY-RUN MEDIA] {webp_path.name} -> {obj_key} ({len(payload)} bytes)")
+                media_uploaded += 1
+                continue
+            assert client is not None
+            try:
+                upload_bytes_cos(
+                    client,
+                    bucket,
+                    obj_key,
+                    payload,
+                    "image/webp",
+                    "public, max-age=2592000",
+                    max_attempts=2,
+                    part_retries=2,
+                )
+                existing_cover_keys.add(obj_key)
+                media_uploaded += 1
+            except Exception as exc:
+                log(f"WARN magazine media upload failed ({obj_key}): {exc}", run_start)
+        log(f"Stage 2.5a Magazine Media [COS]: uploaded={media_uploaded}, skipped={media_skipped}", run_start)
+
+    # 2. Upload offline-required magazine HTML -> articles/<sha16>.html
+    html_uploaded = 0
+    html_skipped = 0
+    html_failed = 0
+    for item in articles:
+        item.pop("snapshotUrl", None)
+        link = (item.get("link") or "").strip()
+        needs_offline = bool(item.get("requiresOfflineHtml")) or link.startswith("https://prismread.local/")
+        content_html = (item.get("contentHtml") or "").strip()
+        if not needs_offline or not content_html:
+            item["hasContent"] = False
+            item["contentUrl"] = ""
+            continue
+        guid = (item.get("guid") or link or item.get("title") or "").strip()
+        sha16 = hashlib.sha256(guid.encode("utf-8")).hexdigest()[:16]
+        rel_path = f"articles/{sha16}.html"
+        obj_key = cos_object_key(prefix, rel_path)
+        cos_url = f"{public_base}/{rel_path}"
+        if obj_key in existing_article_keys:
+            item["hasContent"] = True
+            item["contentUrl"] = cos_url
+            html_skipped += 1
+            continue
+        raw_html_bytes = content_html.encode("utf-8")
+        if dry_run:
+            item["hasContent"] = True
+            item["contentUrl"] = cos_url
+            html_uploaded += 1
+            continue
+        assert client is not None
+        try:
+            upload_bytes_cos(
+                client,
+                bucket,
+                obj_key,
+                raw_html_bytes,
+                "text/html; charset=utf-8",
+                "public, max-age=2592000",
+                max_attempts=2,
+                part_retries=2,
+            )
+            existing_article_keys.add(obj_key)
+            item["hasContent"] = True
+            item["contentUrl"] = cos_url
+            html_uploaded += 1
+        except Exception as exc:
+            item["hasContent"] = False
+            item["contentUrl"] = ""
+            html_failed += 1
+            log(f"WARN magazine article upload failed ({obj_key}): {exc}", run_start)
+    log(
+        f"Stage 2.5b Magazine HTML [COS]: uploaded={html_uploaded}, skipped={html_skipped}, failed={html_failed}",
+        run_start,
+    )
+
+
 def sync_to_cos(
     repo_root: Path,
     dry_run: bool,
@@ -931,6 +1033,8 @@ def sync_to_cos(
 
     client = None
     existing_keys: Set[str] = set()
+    existing_cover_keys: Set[str] = set()
+    existing_article_keys: Set[str] = set()
     existing_books_sizes: Dict[str, int] = {}
     if not dry_run:
         secret_id = os.environ.get("COS_SECRET_ID", "").strip()
@@ -968,11 +1072,16 @@ def sync_to_cos(
         log("Stage 0: ensure lifecycle & list existing COS keys...", run_start)
         ensure_cos_lifecycle(client, cfg["bucket"], prefix)
         audio_prefix = cos_object_key(prefix, "media/audio/")
+        covers_prefix = cos_object_key(prefix, "media/covers/")
+        articles_prefix = cos_object_key(prefix, "articles/")
         books_prefix = cos_object_key(prefix, "books/")
         existing_keys.update(list_existing_keys(client, cfg["bucket"], audio_prefix))
+        existing_cover_keys.update(list_existing_keys(client, cfg["bucket"], covers_prefix))
+        existing_article_keys.update(list_existing_keys(client, cfg["bucket"], articles_prefix))
         existing_books_sizes = list_existing_keys_with_size(client, cfg["bucket"], books_prefix)
         log(
             f"Existing COS cache objects: media/audio={len(existing_keys)}, "
+            f"media/covers={len(existing_cover_keys)}, articles={len(existing_article_keys)}, "
             f"books={len(existing_books_sizes)}",
             run_start,
         )
@@ -998,19 +1107,34 @@ def sync_to_cos(
             deadline=stage_deadline(240.0),
         )
 
-        for item in articles:
-            item.pop("snapshotUrl", None)
-            item["hasContent"] = False
-            item["contentUrl"] = ""
+        log("Stage 2.5: sync_magazine_media_and_offline_html...", run_start)
+        sync_magazine_media_and_offline_html(
+            repo_root=repo_root,
+            articles=articles,
+            client=client,
+            bucket=cfg["bucket"],
+            prefix=prefix,
+            public_base=public_base,
+            existing_cover_keys=existing_cover_keys,
+            existing_article_keys=existing_article_keys,
+            dry_run=dry_run,
+            run_start=run_start,
+        )
 
         rewritten_curated_bytes = json.dumps(payload_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
         index_articles = []
         for item in articles:
             entry = {k: v for k, v in item.items() if k != "contentHtml"}
-            entry["hasContent"] = False
-            entry["contentUrl"] = ""
+            entry["hasContent"] = bool(item.get("hasContent"))
+            entry["contentUrl"] = item.get("contentUrl", "")
             entry["cosAudioUrl"] = item.get("cosAudioUrl", "")
+            if item.get("requiresOfflineHtml"):
+                entry["requiresOfflineHtml"] = True
+            if item.get("issue"):
+                entry["issue"] = item["issue"]
+            if item.get("sourceOrigin"):
+                entry["sourceOrigin"] = item["sourceOrigin"]
             index_articles.append(entry)
         sources_meta = []
         sources_cfg_path = repo_root / "scripts" / "relay_sources.json"
