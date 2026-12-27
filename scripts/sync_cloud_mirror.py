@@ -1175,6 +1175,8 @@ def sync_to_cos(
             "sources": sources_meta,
             "articles": index_articles,
         }
+        if payload_obj.get("autoCuration"):
+            index_obj["autoCuration"] = payload_obj["autoCuration"]
         rewritten_index_bytes = json.dumps(index_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
     # 2. Upload root files and books/
