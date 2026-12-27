@@ -1,8 +1,38 @@
 {
-  "version": 1,
+  "version": 2,
   "feedTitle": "PrismRead 文章中转",
   "groupName": "文章中转",
-  "maxTotalArticles": 1200,
+  "maxTotalArticles": 1500,
+  "rsshubBaseUrls": [
+    "https://rsshub.app",
+    "https://rsshub.rssforever.com",
+    "https://hub.slarker.me"
+  ],
+  "autoCuration": {
+    "ruleVersion": 1,
+    "label": "个人兴趣定制：金融经济 · 商业策略 · 个人成长 · AI 科技",
+    "removeIfUnreadAndUnbookmarked": [
+      "https://blogs.lse.ac.uk/businessreview/feed/",
+      "https://www.nature.com/nature.rss",
+      "https://www.sciencenews.org/feed",
+      "https://phys.org/rss-feed/",
+      "https://asteriskmag.com/feed",
+      "https://psyche.co/feed",
+      "https://hnrss.org/frontpage",
+      "https://feeds.arstechnica.com/arstechnica/index",
+      "https://longreads.com/feed/",
+      "https://publicdomainreview.org/rss.xml",
+      "https://feeds.simplecast.com/BqbsxVfO",
+      "https://simonwillison.net/atom/everything/",
+      "https://www.spring.org.uk/feed",
+      "https://www.wired.com/feed/rss",
+      "https://theconversation.com/global/topics/sociology-349/articles.atom",
+      "https://www.vox.com/rss/index.xml",
+      "https://feeds.bbci.co.uk/news/world/rss.xml",
+      "https://www.pewresearch.org/feed/",
+      "https://reasonstobecheerful.world/feed/"
+    ]
+  },
   "sources": [
     {
       "title": "The Economist",
@@ -14,167 +44,30 @@
       "githubBranch": "master",
       "githubDir": "01_economist",
       "rsshubRoute": "/economist/latest",
-      "maxItems": 20,
-      "fetchFullText": false
-    },
-    {
-      "title": "The New Yorker",
-      "groupName": "商业",
-      "xmlUrl": "https://prismread.local/feeds/02_new_yorker.xml",
-      "htmlUrl": "https://www.newyorker.com/",
-      "sourceType": "github_epub_magazine",
-      "githubRepo": "hehonghui/awesome-english-ebooks",
-      "githubBranch": "master",
-      "githubDir": "02_new_yorker",
-      "rsshubRoute": "/newyorker/latest",
-      "maxItems": 18,
-      "fetchFullText": false
-    },
-    {
-      "title": "The Atlantic",
-      "groupName": "商业",
-      "xmlUrl": "https://prismread.local/feeds/04_atlantic.xml",
-      "htmlUrl": "https://www.theatlantic.com/",
-      "sourceType": "github_epub_magazine",
-      "githubRepo": "hehonghui/awesome-english-ebooks",
-      "githubBranch": "master",
-      "githubDir": "04_atlantic",
-      "rsshubRoute": "/theatlantic/latest",
-      "maxItems": 18,
-      "fetchFullText": false
-    },
-    {
-      "title": "Wired Magazine",
-      "groupName": "商业",
-      "xmlUrl": "https://prismread.local/feeds/05_wired.xml",
-      "htmlUrl": "https://www.wired.com/",
-      "sourceType": "github_epub_magazine",
-      "githubRepo": "hehonghui/awesome-english-ebooks",
-      "githubBranch": "master",
-      "githubDir": "05_wired",
-      "rsshubRoute": "/wired/latest",
-      "maxItems": 18,
-      "fetchFullText": false
-    },
-    {
-      "title": "HBR IdeaCast",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/ideacast",
-      "htmlUrl": "https://hbr.org/podcast/ideacast",
-      "maxItems": 25,
-      "fetchFullText": false
-    },
-    {
-      "title": "HBR Cold Call",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/cold-call",
-      "htmlUrl": "https://hbr.org/podcasts/cold-call",
-      "maxItems": 15,
-      "fetchFullText": false
-    },
-    {
-      "title": "HBR On Leadership",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/on-leadership",
-      "htmlUrl": "https://hbr.org/podcasts/hbr-on-leadership",
-      "maxItems": 15,
-      "fetchFullText": false
-    },
-    {
-      "title": "HBR On Strategy",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/on-strategy",
-      "htmlUrl": "https://hbr.org/podcasts/hbr-on-strategy",
-      "maxItems": 15,
-      "fetchFullText": false
-    },
-    {
-      "title": "HBR Women at Work",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/women-at-work",
-      "htmlUrl": "https://hbr.org/podcasts/women-at-work",
-      "maxItems": 15,
-      "fetchFullText": false
-    },
-    {
-      "title": "Think Fast, Talk Smart",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.transistor.fm/think-fast-talk-smart-communication-techniques",
-      "htmlUrl": "https://www.fastersmarter.io/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "The Knowledge Project",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.megaphone.fm/FSMI7575968096",
-      "htmlUrl": "https://fs.blog/knowledge-project-podcast/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "Acquired",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.transistor.fm/acquired",
-      "htmlUrl": "https://www.acquired.fm/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "Dwarkesh Podcast",
-      "groupName": "播客",
-      "xmlUrl": "https://www.dwarkesh.com/feed",
-      "htmlUrl": "https://www.dwarkesh.com/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "Experimental History",
-      "groupName": "心理",
-      "xmlUrl": "https://www.experimental-history.com/feed",
-      "htmlUrl": "https://www.experimental-history.com/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "Psyche",
-      "groupName": "心理",
-      "xmlUrl": "https://psyche.co/feed",
-      "htmlUrl": "https://psyche.co/",
-      "maxItems": 10,
-      "fetchFullText": true
-    },
-    {
-      "title": "PsyBlog",
-      "groupName": "心理",
-      "xmlUrl": "https://www.spring.org.uk/feed",
-      "htmlUrl": "https://www.spring.org.uk/",
-      "maxItems": 10,
-      "fetchFullText": true
-    },
-    {
-      "title": "Neuroscience News",
-      "groupName": "心理",
-      "xmlUrl": "https://neurosciencenews.com/feed/",
-      "htmlUrl": "https://neurosciencenews.com/",
-      "maxItems": 10,
-      "fetchFullText": true
-    },
-    {
-      "title": "Big Think",
-      "groupName": "心理",
-      "xmlUrl": "https://bigthink.com/feed/",
-      "htmlUrl": "https://bigthink.com/",
-      "maxItems": 10,
-      "fetchFullText": true
-    },
-    {
-      "title": "MIT Sloan Management Review",
-      "groupName": "商业",
-      "xmlUrl": "https://sloanreview.mit.edu/feed/",
-      "htmlUrl": "https://sloanreview.mit.edu/",
-      "maxItems": 10,
-      "fetchFullText": true
+      "maxItems": 45,
+      "fetchFullText": false,
+      "autoSubscribe": true,
+      "restoreIfDeleted": true,
+      "stripExternalLinks": true,
+      "skipSections": [
+        "letters",
+        "obituary",
+        "cartoon",
+        "crossword"
+      ],
+      "prioritySections": [
+        "finance & economics",
+        "finance",
+        "business",
+        "economic & financial indicators",
+        "briefing",
+        "leaders",
+        "china",
+        "the world ahead",
+        "science & technology",
+        "asia",
+        "united states"
+      ]
     },
     {
       "title": "Modern MBA",
@@ -182,7 +75,26 @@
       "xmlUrl": "https://modern-mba.com/feed.xml",
       "htmlUrl": "https://modern-mba.com/",
       "maxItems": 10,
-      "fetchFullText": false
+      "fetchFullText": true,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Of Dollars And Data",
+      "groupName": "商业",
+      "xmlUrl": "https://ofdollarsanddata.com/feed/",
+      "htmlUrl": "https://ofdollarsanddata.com/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Apricitas Economics",
+      "groupName": "商业",
+      "xmlUrl": "https://www.apricitas.io/feed",
+      "htmlUrl": "https://www.apricitas.io/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
     },
     {
       "title": "A Wealth of Common Sense",
@@ -190,7 +102,178 @@
       "xmlUrl": "https://awealthofcommonsense.com/feed/",
       "htmlUrl": "https://awealthofcommonsense.com/",
       "maxItems": 10,
+      "fetchFullText": true,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Lyn Alden",
+      "groupName": "商业",
+      "xmlUrl": "https://www.lynalden.com/feed/",
+      "htmlUrl": "https://www.lynalden.com/",
+      "maxItems": 8,
+      "fetchFullText": true,
+      "autoSubscribe": true
+    },
+    {
+      "title": "The Diff",
+      "groupName": "商业",
+      "xmlUrl": "https://www.thediff.co/feed",
+      "htmlUrl": "https://www.thediff.co/",
+      "maxItems": 8,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Liberty Street Economics",
+      "groupName": "商业",
+      "xmlUrl": "https://libertystreeteconomics.newyorkfed.org/feed/",
+      "htmlUrl": "https://libertystreeteconomics.newyorkfed.org/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "MacroPolo",
+      "groupName": "商业",
+      "xmlUrl": "https://macropolo.org/feed/",
+      "htmlUrl": "https://macropolo.org/",
+      "maxItems": 8,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Financial Samurai",
+      "groupName": "商业",
+      "xmlUrl": "https://www.financialsamurai.com/feed/",
+      "htmlUrl": "https://www.financialsamurai.com/",
+      "maxItems": 8,
+      "fetchFullText": true,
+      "autoSubscribe": true
+    },
+    {
+      "title": "The Generalist",
+      "groupName": "商业",
+      "xmlUrl": "https://www.generalist.com/feed",
+      "htmlUrl": "https://www.generalist.com/",
+      "maxItems": 8,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Collaborative Fund",
+      "groupName": "商业",
+      "xmlUrl": "https://feeds.feedburner.com/collabfund",
+      "htmlUrl": "https://collabfund.com/blog/",
+      "maxItems": 10,
+      "fetchFullText": true,
+      "autoSubscribe": true
+    },
+    {
+      "title": "MIT Sloan Management Review",
+      "groupName": "商业",
+      "xmlUrl": "https://sloanreview.mit.edu/feed/",
+      "htmlUrl": "https://sloanreview.mit.edu/",
+      "maxItems": 10,
+      "fetchFullText": true,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Kellogg Insight",
+      "groupName": "商业",
+      "xmlUrl": "https://insight.kellogg.northwestern.edu/feed/rss",
+      "htmlUrl": "https://insight.kellogg.northwestern.edu/",
+      "maxItems": 10,
+      "fetchFullText": true,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Noahpinion",
+      "groupName": "商业",
+      "xmlUrl": "https://www.noahpinion.blog/feed",
+      "htmlUrl": "https://www.noahpinion.blog/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Not Boring",
+      "groupName": "商业",
+      "xmlUrl": "https://www.notboring.co/feed",
+      "htmlUrl": "https://www.notboring.co/",
+      "maxItems": 8,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Stratechery",
+      "groupName": "商业",
+      "xmlUrl": "https://stratechery.com/feed/",
+      "htmlUrl": "https://stratechery.com/",
+      "maxItems": 8,
+      "minWords": 600,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Marginal Revolution",
+      "groupName": "商业",
+      "xmlUrl": "https://marginalrevolution.com/feed",
+      "htmlUrl": "https://marginalrevolution.com/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Dan Koe",
+      "groupName": "商业",
+      "xmlUrl": "https://letters.thedankoe.com/feed",
+      "htmlUrl": "https://thedankoe.com/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "First 1000",
+      "groupName": "商业",
+      "xmlUrl": "https://read.first1000.co/feed",
+      "htmlUrl": "https://read.first1000.co/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Nathan Barry",
+      "groupName": "商业",
+      "xmlUrl": "https://nathanbarry.com/feed/",
+      "htmlUrl": "https://nathanbarry.com/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Works in Progress",
+      "groupName": "商业",
+      "xmlUrl": "https://worksinprogress.co/rss.xml",
+      "htmlUrl": "https://worksinprogress.co/",
+      "maxItems": 8,
+      "fetchFullText": true,
+      "autoSubscribe": true
+    },
+    {
+      "title": "The Big Picture",
+      "groupName": "商业",
+      "xmlUrl": "https://ritholtz.com/feed/",
+      "htmlUrl": "https://ritholtz.com/",
+      "maxItems": 8,
       "fetchFullText": false
+    },
+    {
+      "title": "Our World in Data",
+      "groupName": "商业",
+      "xmlUrl": "https://ourworldindata.org/atom.xml",
+      "htmlUrl": "https://ourworldindata.org/",
+      "maxItems": 8,
+      "fetchFullText": true
     },
     {
       "title": "QualityInspection.org",
@@ -201,158 +284,6 @@
       "fetchFullText": false
     },
     {
-      "title": "Noahpinion",
-      "groupName": "商业",
-      "xmlUrl": "https://www.noahpinion.blog/feed",
-      "htmlUrl": "https://www.noahpinion.blog/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "The Marginalian",
-      "groupName": "人文",
-      "xmlUrl": "https://www.themarginalian.org/feed/",
-      "htmlUrl": "https://www.themarginalian.org/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "Aeon Essays",
-      "groupName": "人文",
-      "xmlUrl": "https://aeon.co/feed.rss",
-      "htmlUrl": "https://aeon.co/essays",
-      "maxItems": 10,
-      "fetchFullText": true
-    },
-    {
-      "title": "Derek Sivers",
-      "groupName": "人文",
-      "xmlUrl": "https://sive.rs/articles.xml",
-      "htmlUrl": "https://sive.rs/blog",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "Noema Magazine",
-      "groupName": "社会",
-      "xmlUrl": "https://www.noemamag.com/feed/",
-      "htmlUrl": "https://www.noemamag.com/",
-      "maxItems": 10,
-      "fetchFullText": true
-    },
-    {
-      "title": "The Conversation - Sociology",
-      "groupName": "社会",
-      "xmlUrl": "https://theconversation.com/global/topics/sociology-349/articles.atom",
-      "htmlUrl": "https://theconversation.com/global/topics/sociology-349",
-      "maxItems": 10,
-      "fetchFullText": true
-    },
-    {
-      "title": "LSE Business Review",
-      "groupName": "社会",
-      "xmlUrl": "https://blogs.lse.ac.uk/businessreview/feed/",
-      "htmlUrl": "https://blogs.lse.ac.uk/businessreview/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "Dan Koe",
-      "groupName": "社会",
-      "xmlUrl": "https://letters.thedankoe.com/feed",
-      "htmlUrl": "https://thedankoe.com/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "Nathan Barry",
-      "groupName": "社会",
-      "xmlUrl": "https://nathanbarry.com/feed/",
-      "htmlUrl": "https://nathanbarry.com/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "First 1000",
-      "groupName": "社会",
-      "xmlUrl": "https://read.first1000.co/feed",
-      "htmlUrl": "https://read.first1000.co/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "99% Invisible",
-      "groupName": "科技",
-      "xmlUrl": "https://feeds.simplecast.com/BqbsxVfO",
-      "htmlUrl": "https://99percentinvisible.org/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "Quanta Magazine",
-      "groupName": "科技",
-      "xmlUrl": "https://www.quantamagazine.org/feed/",
-      "htmlUrl": "https://www.quantamagazine.org/",
-      "maxItems": 10,
-      "fetchFullText": true
-    },
-    {
-      "title": "Nautilus",
-      "groupName": "科技",
-      "xmlUrl": "https://nautil.us/feed/",
-      "htmlUrl": "https://nautil.us/",
-      "maxItems": 10,
-      "fetchFullText": true
-    },
-    {
-      "title": "Asterisk Magazine",
-      "groupName": "科技",
-      "xmlUrl": "https://asteriskmag.com/feed",
-      "htmlUrl": "https://asteriskmag.com/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "Construction Physics",
-      "groupName": "科技",
-      "xmlUrl": "https://www.construction-physics.com/feed",
-      "htmlUrl": "https://www.construction-physics.com/",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "MIT Technology Review",
-      "groupName": "科技",
-      "xmlUrl": "https://www.technologyreview.com/feed/",
-      "htmlUrl": "https://www.technologyreview.com/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Ars Technica",
-      "groupName": "科技",
-      "xmlUrl": "https://feeds.arstechnica.com/arstechnica/index",
-      "htmlUrl": "https://arstechnica.com/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "IEEE Spectrum",
-      "groupName": "科技",
-      "xmlUrl": "https://spectrum.ieee.org/feeds/feed.rss",
-      "htmlUrl": "https://spectrum.ieee.org/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Asimov Press",
-      "groupName": "科技",
-      "xmlUrl": "https://www.asimov.press/feed",
-      "htmlUrl": "https://www.asimov.press/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
       "title": "Benedict Evans",
       "groupName": "商业",
       "xmlUrl": "https://www.ben-evans.com/benedictevans?format=rss",
@@ -361,378 +292,10 @@
       "fetchFullText": true
     },
     {
-      "title": "Not Boring",
-      "groupName": "商业",
-      "xmlUrl": "https://www.notboring.co/feed",
-      "htmlUrl": "https://www.notboring.co/",
-      "maxItems": 8,
-      "fetchFullText": false
-    },
-    {
-      "title": "Seth's Blog",
-      "groupName": "商业",
-      "xmlUrl": "https://seths.blog/feed/",
-      "htmlUrl": "https://seths.blog/",
-      "maxItems": 8,
-      "fetchFullText": false
-    },
-    {
-      "title": "The Public Domain Review",
-      "groupName": "人文",
-      "xmlUrl": "https://publicdomainreview.org/rss.xml",
-      "htmlUrl": "https://publicdomainreview.org/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Open Culture",
-      "groupName": "人文",
-      "xmlUrl": "https://www.openculture.com/feed",
-      "htmlUrl": "https://www.openculture.com/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Literary Hub",
-      "groupName": "人文",
-      "xmlUrl": "https://lithub.com/feed/",
-      "htmlUrl": "https://lithub.com/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Ness Labs",
-      "groupName": "心理",
-      "xmlUrl": "https://nesslabs.com/feed",
-      "htmlUrl": "https://nesslabs.com/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Behavioral Scientist",
-      "groupName": "心理",
-      "xmlUrl": "https://behavioralscientist.org/feed/",
-      "htmlUrl": "https://behavioralscientist.org/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "PsyPost",
-      "groupName": "心理",
-      "xmlUrl": "https://www.psypost.org/feed/",
-      "htmlUrl": "https://www.psypost.org/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Rest of World",
-      "groupName": "社会",
-      "xmlUrl": "https://restofworld.org/feed/latest/",
-      "htmlUrl": "https://restofworld.org/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Works in Progress",
-      "groupName": "社会",
-      "xmlUrl": "https://worksinprogress.co/rss.xml",
-      "htmlUrl": "https://worksinprogress.co/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Lex Fridman Podcast",
-      "groupName": "播客",
-      "xmlUrl": "https://lexfridman.com/feed/podcast/",
-      "htmlUrl": "https://lexfridman.com/podcast/",
-      "maxItems": 8,
-      "fetchFullText": false
-    },
-    {
-      "title": "Huberman Lab",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.megaphone.fm/hubermanlab",
-      "htmlUrl": "https://www.hubermanlab.com/",
-      "maxItems": 8,
-      "fetchFullText": false
-    },
-    {
       "title": "Fortune",
       "groupName": "商业",
       "xmlUrl": "https://fortune.com/feed/",
       "htmlUrl": "https://fortune.com/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "TechCrunch",
-      "groupName": "科技",
-      "xmlUrl": "https://techcrunch.com/feed/",
-      "htmlUrl": "https://techcrunch.com/",
-      "maxItems": 10,
-      "fetchFullText": true
-    },
-    {
-      "title": "The Verge",
-      "groupName": "科技",
-      "xmlUrl": "https://www.theverge.com/rss/index.xml",
-      "htmlUrl": "https://www.theverge.com/",
-      "maxItems": 10,
-      "fetchFullText": true
-    },
-    {
-      "title": "Hacker News",
-      "groupName": "科技",
-      "xmlUrl": "https://hnrss.org/frontpage",
-      "htmlUrl": "https://news.ycombinator.com/",
-      "maxItems": 12,
-      "fetchFullText": false
-    },
-    {
-      "title": "Simon Willison's Weblog",
-      "groupName": "科技",
-      "xmlUrl": "https://simonwillison.net/atom/everything/",
-      "htmlUrl": "https://simonwillison.net/",
-      "maxItems": 10,
-      "fetchFullText": true
-    },
-    {
-      "title": "Wired",
-      "groupName": "科技",
-      "xmlUrl": "https://www.wired.com/feed/rss",
-      "htmlUrl": "https://www.wired.com/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Nature",
-      "groupName": "科技",
-      "xmlUrl": "https://www.nature.com/nature.rss",
-      "htmlUrl": "https://www.nature.com/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Science News",
-      "groupName": "科技",
-      "xmlUrl": "https://www.sciencenews.org/feed",
-      "htmlUrl": "https://www.sciencenews.org/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Phys.org",
-      "groupName": "科技",
-      "xmlUrl": "https://phys.org/rss-feed/",
-      "htmlUrl": "https://phys.org/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "The Gradient",
-      "groupName": "科技",
-      "xmlUrl": "https://thegradient.pub/rss/",
-      "htmlUrl": "https://thegradient.pub/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Greater Good Magazine",
-      "groupName": "心理",
-      "xmlUrl": "https://greatergood.berkeley.edu/rss",
-      "htmlUrl": "https://greatergood.berkeley.edu/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "NPR Health",
-      "groupName": "心理",
-      "xmlUrl": "https://feeds.npr.org/1128/rss.xml",
-      "htmlUrl": "https://www.npr.org/sections/health-shots/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "The Paris Review",
-      "groupName": "人文",
-      "xmlUrl": "https://www.theparisreview.org/blog/feed/",
-      "htmlUrl": "https://www.theparisreview.org/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "JSTOR Daily",
-      "groupName": "人文",
-      "xmlUrl": "https://daily.jstor.org/feed/",
-      "htmlUrl": "https://daily.jstor.org/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Longreads",
-      "groupName": "人文",
-      "xmlUrl": "https://longreads.com/feed/",
-      "htmlUrl": "https://longreads.com/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "The Millions",
-      "groupName": "人文",
-      "xmlUrl": "https://themillions.com/feed",
-      "htmlUrl": "https://themillions.com/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Our World in Data",
-      "groupName": "社会",
-      "xmlUrl": "https://ourworldindata.org/atom.xml",
-      "htmlUrl": "https://ourworldindata.org/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Pew Research Center",
-      "groupName": "社会",
-      "xmlUrl": "https://www.pewresearch.org/feed/",
-      "htmlUrl": "https://www.pewresearch.org/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Vox",
-      "groupName": "社会",
-      "xmlUrl": "https://www.vox.com/rss/index.xml",
-      "htmlUrl": "https://www.vox.com/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "BBC World News",
-      "groupName": "社会",
-      "xmlUrl": "https://feeds.bbci.co.uk/news/world/rss.xml",
-      "htmlUrl": "https://www.bbc.com/news/world",
-      "maxItems": 10,
-      "fetchFullText": true
-    },
-    {
-      "title": "Reasons to be Cheerful",
-      "groupName": "社会",
-      "xmlUrl": "https://reasonstobecheerful.world/feed/",
-      "htmlUrl": "https://reasonstobecheerful.world/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "NPR Up First",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.npr.org/510318/podcast.xml",
-      "htmlUrl": "https://www.npr.org/podcasts/510318/up-first",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "Planet Money",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.npr.org/510289/podcast.xml",
-      "htmlUrl": "https://www.npr.org/podcasts/510289/planet-money",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "TED Talks Daily",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.feedburner.com/TEDTalks_audio",
-      "htmlUrl": "https://www.ted.com/podcasts/ted-talks-daily",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "Hard Fork",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.simplecast.com/l2i9YnTd",
-      "htmlUrl": "https://www.nytimes.com/column/hard-fork",
-      "maxItems": 10,
-      "fetchFullText": false
-    },
-    {
-      "title": "All-In Podcast",
-      "groupName": "播客",
-      "xmlUrl": "https://allinchamathjason.libsyn.com/rss",
-      "htmlUrl": "https://www.allinpodcast.co/",
-      "maxItems": 8,
-      "fetchFullText": false
-    },
-    {
-      "title": "The Rest Is History",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.megaphone.fm/GLT4787413333",
-      "htmlUrl": "https://www.restishistory.com/",
-      "maxItems": 8,
-      "fetchFullText": false
-    },
-    {
-      "title": "Freakonomics Radio",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.simplecast.com/Y8lFbOT4",
-      "htmlUrl": "https://freakonomics.com/series/freakonomics-radio/",
-      "maxItems": 8,
-      "fetchFullText": false
-    },
-    {
-      "title": "The Ezra Klein Show",
-      "groupName": "播客",
-      "xmlUrl": "https://feeds.simplecast.com/82FI35Px",
-      "htmlUrl": "https://www.nytimes.com/column/ezra-klein-podcast",
-      "maxItems": 8,
-      "fetchFullText": false
-    },
-    {
-      "title": "bioGraphic",
-      "groupName": "地理",
-      "xmlUrl": "https://www.biographic.com/feed/",
-      "htmlUrl": "https://www.biographic.com/",
-      "maxItems": 8,
-      "fetchFullText": false
-    },
-    {
-      "title": "Atlas Obscura",
-      "groupName": "地理",
-      "xmlUrl": "https://www.atlasobscura.com/feeds/latest",
-      "htmlUrl": "https://www.atlasobscura.com/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Anthropocene Magazine",
-      "groupName": "地理",
-      "xmlUrl": "https://www.anthropocenemagazine.org/feed/",
-      "htmlUrl": "https://www.anthropocenemagazine.org/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Outside Online",
-      "groupName": "地理",
-      "xmlUrl": "https://www.outsideonline.com/feed/",
-      "htmlUrl": "https://www.outsideonline.com/",
-      "maxItems": 8,
-      "fetchFullText": true
-    },
-    {
-      "title": "Colossal",
-      "groupName": "地理",
-      "xmlUrl": "https://www.thisiscolossal.com/feed/",
-      "htmlUrl": "https://www.thisiscolossal.com/",
-      "maxItems": 8,
-      "fetchFullText": false
-    },
-    {
-      "title": "Kellogg Insight",
-      "groupName": "商业",
-      "xmlUrl": "https://insight.kellogg.northwestern.edu/feed/rss",
-      "htmlUrl": "https://insight.kellogg.northwestern.edu/",
       "maxItems": 8,
       "fetchFullText": true
     },
@@ -753,19 +316,507 @@
       "fetchFullText": false
     },
     {
-      "title": "Collaborative Fund",
+      "title": "Seth's Blog",
       "groupName": "商业",
-      "xmlUrl": "https://feeds.feedburner.com/collabfund",
-      "htmlUrl": "https://collabfund.com/blog/",
+      "xmlUrl": "https://seths.blog/feed/",
+      "htmlUrl": "https://seths.blog/",
       "maxItems": 8,
-      "fetchFullText": true
+      "fetchFullText": false
     },
     {
       "title": "Scott H Young",
       "groupName": "心理",
       "xmlUrl": "https://www.scotthyoung.com/blog/feed/",
       "htmlUrl": "https://www.scotthyoung.com/blog/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Big Think",
+      "groupName": "心理",
+      "xmlUrl": "https://bigthink.com/feed/",
+      "htmlUrl": "https://bigthink.com/",
+      "maxItems": 10,
+      "fetchFullText": true,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Ali Abdaal",
+      "groupName": "心理",
+      "xmlUrl": "https://aliabdaal.com/feed/",
+      "htmlUrl": "https://aliabdaal.com/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Cal Newport",
+      "groupName": "心理",
+      "xmlUrl": "https://calnewport.com/blog/feed/",
+      "htmlUrl": "https://calnewport.com/blog/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Mark Manson",
+      "groupName": "心理",
+      "xmlUrl": "https://markmanson.net/feed",
+      "htmlUrl": "https://markmanson.net/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Raptitude",
+      "groupName": "心理",
+      "xmlUrl": "https://www.raptitude.com/feed/",
+      "htmlUrl": "https://www.raptitude.com/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Ness Labs",
+      "groupName": "心理",
+      "xmlUrl": "https://nesslabs.com/feed",
+      "htmlUrl": "https://nesslabs.com/",
       "maxItems": 8,
+      "fetchFullText": true,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Experimental History",
+      "groupName": "心理",
+      "xmlUrl": "https://www.experimental-history.com/feed",
+      "htmlUrl": "https://www.experimental-history.com/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Behavioral Scientist",
+      "groupName": "心理",
+      "xmlUrl": "https://behavioralscientist.org/feed/",
+      "htmlUrl": "https://behavioralscientist.org/",
+      "maxItems": 8,
+      "fetchFullText": true,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Neuroscience News",
+      "groupName": "心理",
+      "xmlUrl": "https://neurosciencenews.com/feed/",
+      "htmlUrl": "https://neurosciencenews.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Greater Good Magazine",
+      "groupName": "心理",
+      "xmlUrl": "https://greatergood.berkeley.edu/rss",
+      "htmlUrl": "https://greatergood.berkeley.edu/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "PsyPost",
+      "groupName": "心理",
+      "xmlUrl": "https://www.psypost.org/feed/",
+      "htmlUrl": "https://www.psypost.org/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "NPR Health",
+      "groupName": "心理",
+      "xmlUrl": "https://feeds.npr.org/1128/rss.xml",
+      "htmlUrl": "https://www.npr.org/sections/health-shots/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Asianometry",
+      "groupName": "科技",
+      "xmlUrl": "https://asianometry.substack.com/feed",
+      "htmlUrl": "https://asianometry.substack.com/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "One Useful Thing",
+      "groupName": "科技",
+      "xmlUrl": "https://www.oneusefulthing.org/feed",
+      "htmlUrl": "https://www.oneusefulthing.org/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Import AI",
+      "groupName": "科技",
+      "xmlUrl": "https://importai.substack.com/feed",
+      "htmlUrl": "https://importai.substack.com/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "SemiAnalysis",
+      "groupName": "科技",
+      "xmlUrl": "https://www.semianalysis.com/feed",
+      "htmlUrl": "https://www.semianalysis.com/",
+      "maxItems": 8,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Interconnects",
+      "groupName": "科技",
+      "xmlUrl": "https://www.interconnects.ai/feed",
+      "htmlUrl": "https://www.interconnects.ai/",
+      "maxItems": 8,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "MIT Technology Review",
+      "groupName": "科技",
+      "xmlUrl": "https://www.technologyreview.com/feed/",
+      "htmlUrl": "https://www.technologyreview.com/",
+      "maxItems": 8,
+      "fetchFullText": true,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Wired Magazine",
+      "groupName": "科技",
+      "xmlUrl": "https://prismread.local/feeds/05_wired.xml",
+      "htmlUrl": "https://www.wired.com/",
+      "sourceType": "github_epub_magazine",
+      "githubRepo": "hehonghui/awesome-english-ebooks",
+      "githubBranch": "master",
+      "githubDir": "05_wired",
+      "rsshubRoute": "/wired/latest",
+      "maxItems": 18,
+      "fetchFullText": false,
+      "stripExternalLinks": true,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Platformer",
+      "groupName": "科技",
+      "xmlUrl": "https://www.platformer.news/rss/",
+      "htmlUrl": "https://www.platformer.news/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "Construction Physics",
+      "groupName": "科技",
+      "xmlUrl": "https://www.construction-physics.com/feed",
+      "htmlUrl": "https://www.construction-physics.com/",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "IEEE Spectrum",
+      "groupName": "科技",
+      "xmlUrl": "https://spectrum.ieee.org/feeds/feed.rss",
+      "htmlUrl": "https://spectrum.ieee.org/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Asimov Press",
+      "groupName": "科技",
+      "xmlUrl": "https://www.asimov.press/feed",
+      "htmlUrl": "https://www.asimov.press/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "The Gradient",
+      "groupName": "科技",
+      "xmlUrl": "https://thegradient.pub/rss/",
+      "htmlUrl": "https://thegradient.pub/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "TechCrunch",
+      "groupName": "科技",
+      "xmlUrl": "https://techcrunch.com/feed/",
+      "htmlUrl": "https://techcrunch.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "The Verge",
+      "groupName": "科技",
+      "xmlUrl": "https://www.theverge.com/rss/index.xml",
+      "htmlUrl": "https://www.theverge.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Nautilus",
+      "groupName": "科技",
+      "xmlUrl": "https://nautil.us/feed/",
+      "htmlUrl": "https://nautil.us/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Quanta Magazine",
+      "groupName": "科技",
+      "xmlUrl": "https://www.quantamagazine.org/feed/",
+      "htmlUrl": "https://www.quantamagazine.org/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "HBR IdeaCast",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/ideacast",
+      "htmlUrl": "https://hbr.org/podcast/ideacast",
+      "maxItems": 25,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "HBR Cold Call",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/cold-call",
+      "htmlUrl": "https://hbr.org/podcasts/cold-call",
+      "maxItems": 15,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "HBR On Leadership",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/on-leadership",
+      "htmlUrl": "https://hbr.org/podcasts/hbr-on-leadership",
+      "maxItems": 15,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "HBR On Strategy",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/on-strategy",
+      "htmlUrl": "https://hbr.org/podcasts/hbr-on-strategy",
+      "maxItems": 15,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Acquired",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.transistor.fm/acquired",
+      "htmlUrl": "https://www.acquired.fm/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Founders Podcast",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.megaphone.fm/DSLLC6297708582",
+      "htmlUrl": "https://www.founderspodcast.com/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Business Breakdowns",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.megaphone.fm/breakdowns",
+      "htmlUrl": "https://www.joincolossus.com/episodes",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Invest Like the Best",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.megaphone.fm/investlikethebest",
+      "htmlUrl": "https://www.joincolossus.com/episodes",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "The Rational Reminder",
+      "groupName": "播客",
+      "xmlUrl": "https://rationalreminder.libsyn.com/rss",
+      "htmlUrl": "https://rationalreminder.ca/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "My First Million",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.megaphone.fm/HS2300184645",
+      "htmlUrl": "https://www.mfmpod.com/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "The Knowledge Project",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.megaphone.fm/FSMI7575968096",
+      "htmlUrl": "https://fs.blog/knowledge-project-podcast/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Think Fast, Talk Smart",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.transistor.fm/think-fast-talk-smart-communication-techniques",
+      "htmlUrl": "https://www.fastersmarter.io/",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Planet Money",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.npr.org/510289/podcast.xml",
+      "htmlUrl": "https://www.npr.org/podcasts/510289/planet-money",
+      "maxItems": 10,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "Freakonomics Radio",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.simplecast.com/Y8lFbOT4",
+      "htmlUrl": "https://freakonomics.com/series/freakonomics-radio/",
+      "maxItems": 8,
+      "fetchFullText": false,
+      "autoSubscribe": true
+    },
+    {
+      "title": "All-In Podcast",
+      "groupName": "播客",
+      "xmlUrl": "https://allinchamathjason.libsyn.com/rss",
+      "htmlUrl": "https://www.allinpodcast.co/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "HBR Women at Work",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.feedburner.com/harvardbusiness/women-at-work",
+      "htmlUrl": "https://hbr.org/podcasts/women-at-work",
+      "maxItems": 10,
+      "fetchFullText": false
+    },
+    {
+      "title": "Dwarkesh Podcast",
+      "groupName": "播客",
+      "xmlUrl": "https://www.dwarkesh.com/feed",
+      "htmlUrl": "https://www.dwarkesh.com/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "Lex Fridman Podcast",
+      "groupName": "播客",
+      "xmlUrl": "https://lexfridman.com/feed/podcast/",
+      "htmlUrl": "https://lexfridman.com/podcast/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "Huberman Lab",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.megaphone.fm/hubermanlab",
+      "htmlUrl": "https://www.hubermanlab.com/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "Hard Fork",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.simplecast.com/l2i9YnTd",
+      "htmlUrl": "https://www.nytimes.com/column/hard-fork",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "TED Talks Daily",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.feedburner.com/TEDTalks_audio",
+      "htmlUrl": "https://www.ted.com/podcasts/ted-talks-daily",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "NPR Up First",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.npr.org/510318/podcast.xml",
+      "htmlUrl": "https://www.npr.org/podcasts/510318/up-first",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "The Rest Is History",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.megaphone.fm/GLT4787413333",
+      "htmlUrl": "https://www.restishistory.com/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "The Ezra Klein Show",
+      "groupName": "播客",
+      "xmlUrl": "https://feeds.simplecast.com/82FI35Px",
+      "htmlUrl": "https://www.nytimes.com/column/ezra-klein-podcast",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "The New Yorker",
+      "groupName": "人文",
+      "xmlUrl": "https://prismread.local/feeds/02_new_yorker.xml",
+      "htmlUrl": "https://www.newyorker.com/",
+      "sourceType": "github_epub_magazine",
+      "githubRepo": "hehonghui/awesome-english-ebooks",
+      "githubBranch": "master",
+      "githubDir": "02_new_yorker",
+      "rsshubRoute": "/newyorker/latest",
+      "maxItems": 18,
+      "fetchFullText": false,
+      "stripExternalLinks": true
+    },
+    {
+      "title": "The Atlantic",
+      "groupName": "人文",
+      "xmlUrl": "https://prismread.local/feeds/04_atlantic.xml",
+      "htmlUrl": "https://www.theatlantic.com/",
+      "sourceType": "github_epub_magazine",
+      "githubRepo": "hehonghui/awesome-english-ebooks",
+      "githubBranch": "master",
+      "githubDir": "04_atlantic",
+      "rsshubRoute": "/theatlantic/latest",
+      "maxItems": 15,
+      "fetchFullText": false,
+      "stripExternalLinks": true
+    },
+    {
+      "title": "Derek Sivers",
+      "groupName": "人文",
+      "xmlUrl": "https://sive.rs/articles.xml",
+      "htmlUrl": "https://sive.rs/blog",
+      "maxItems": 10,
       "fetchFullText": false
     },
     {
@@ -775,11 +826,94 @@
       "htmlUrl": "https://moretothat.com/",
       "maxItems": 8,
       "fetchFullText": false
+    },
+    {
+      "title": "The Marginalian",
+      "groupName": "人文",
+      "xmlUrl": "https://www.themarginalian.org/feed/",
+      "htmlUrl": "https://www.themarginalian.org/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "Aeon Essays",
+      "groupName": "人文",
+      "xmlUrl": "https://aeon.co/feed.rss",
+      "htmlUrl": "https://aeon.co/essays",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Open Culture",
+      "groupName": "人文",
+      "xmlUrl": "https://www.openculture.com/feed",
+      "htmlUrl": "https://www.openculture.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "JSTOR Daily",
+      "groupName": "人文",
+      "xmlUrl": "https://daily.jstor.org/feed/",
+      "htmlUrl": "https://daily.jstor.org/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Rest of World",
+      "groupName": "社会",
+      "xmlUrl": "https://restofworld.org/feed/latest/",
+      "htmlUrl": "https://restofworld.org/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Noema Magazine",
+      "groupName": "社会",
+      "xmlUrl": "https://www.noemamag.com/feed/",
+      "htmlUrl": "https://www.noemamag.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "bioGraphic",
+      "groupName": "地理",
+      "xmlUrl": "https://www.biographic.com/feed/",
+      "htmlUrl": "https://www.biographic.com/",
+      "maxItems": 8,
+      "fetchFullText": false
+    },
+    {
+      "title": "Outside Online",
+      "groupName": "地理",
+      "xmlUrl": "https://www.outsideonline.com/feed/",
+      "htmlUrl": "https://www.outsideonline.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Anthropocene Magazine",
+      "groupName": "地理",
+      "xmlUrl": "https://www.anthropocenemagazine.org/feed/",
+      "htmlUrl": "https://www.anthropocenemagazine.org/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Atlas Obscura",
+      "groupName": "地理",
+      "xmlUrl": "https://www.atlasobscura.com/feeds/latest",
+      "htmlUrl": "https://www.atlasobscura.com/",
+      "maxItems": 8,
+      "fetchFullText": true
+    },
+    {
+      "title": "Colossal",
+      "groupName": "地理",
+      "xmlUrl": "https://www.thisiscolossal.com/feed/",
+      "htmlUrl": "https://www.thisiscolossal.com/",
+      "maxItems": 8,
+      "fetchFullText": false
     }
-  ],
-  "rsshubBaseUrls": [
-    "https://rsshub.app",
-    "https://rsshub.rssforever.com",
-    "https://hub.slarker.me"
   ]
 }

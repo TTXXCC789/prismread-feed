@@ -50,6 +50,19 @@ PAYWALL_MARKERS = (
     "please login or become a member",
     "subscribe to continue reading",
     "sign in to continue reading",
+    "this post is for paid subscribers",
+    "this article is for subscribers",
+    "become a paid subscriber to read",
+    "keep reading with a",
+    "upgrade to paid to read",
+)
+PAYWALL_TAIL_MARKERS = (
+    "read the rest of this story",
+    "this post is for paid subscribers",
+    "become a paid subscriber",
+    "subscribe to continue reading",
+    "sign in to continue reading",
+    "this article is for subscribers",
 )
 EPUB_SKIP_PATH_KEYWORDS = (
     "cover",
@@ -467,11 +480,14 @@ def fetch_full_article_html(article_url: str, timeout: int = 12) -> tuple[str, s
 
 
 def is_paywalled_or_locked_article(cleaned_html: str, word_count: int) -> bool:
-    if word_count >= 300:
-        return False
     plain = clean_plain_text(cleaned_html).lower()
     if not plain:
         return True
+    tail = plain[-280:]
+    if any(marker in tail for marker in PAYWALL_TAIL_MARKERS):
+        return True
+    if word_count >= 300:
+        return False
     return any(marker in plain for marker in PAYWALL_MARKERS)
 
 
@@ -502,6 +518,7 @@ def parse_feed_items(source: dict[str, Any], xml_text: str) -> list[dict[str, An
     root = ET.fromstring(xml_text.encode("utf-8") if isinstance(xml_text, str) else xml_text)
     max_items = int(source.get("maxItems") or 12)
     fetch_full = bool(source.get("fetchFullText", False))
+    min_admission_words = int(source.get("minWords") or MIN_NON_PODCAST_ADMISSION_WORDS)
     feed_title = source["title"]
     group_name = source["groupName"]
     base_url = source.get("htmlUrl") or source["xmlUrl"]
@@ -643,7 +660,7 @@ def parse_feed_items(source: dict[str, Any], xml_text: str) -> list[dict[str, An
             continue
         if not is_podcast and not audio_url:
             final_words = count_english_words(cleaned_html, summary_plain)
-            if is_paywalled_or_locked_article(cleaned_html, final_words) or final_words < MIN_NON_PODCAST_ADMISSION_WORDS:
+            if is_paywalled_or_locked_article(cleaned_html, final_words) or final_words < min_admission_words:
                 continue
 
         final_image = upgrade_image_url(item_image or first_body_img or channel_artwork)
@@ -845,6 +862,7 @@ def _clean_epub_article_html(
     name_map: dict[str, str],
     out_dir: Path | None,
     media_public_base: str,
+    strip_external_links: bool = False,
 ) -> tuple[str, str, str]:
     """Clean one EPUB article HTML. Returns (cleaned_html, hero_img_url, hero_local_rel)."""
     soup = make_soup(raw_html)
@@ -928,11 +946,17 @@ def _clean_epub_article_html(
             if attr in img.attrs:
                 del img.attrs[attr]
 
-    # Strip dead internal anchor hrefs (keep text)
-    for a in container.find_all("a"):
+    # Strip dead internal anchor hrefs (keep text), and optionally unwrap external magazine paywall links
+    for a in list(container.find_all("a")):
+        if not isinstance(a, Tag):
+            continue
         href = (a.get("href") or "").strip()
-        if href and not href.startswith(("http://", "https://", "mailto:")):
+        if not href:
+            continue
+        if not href.startswith(("http://", "https://", "mailto:")):
             del a.attrs["href"]
+        elif strip_external_links and href.startswith(("http://", "https://")):
+            a.unwrap()
 
     cleaned_html = "".join(str(ch) for ch in container.children).strip()
     if len(cleaned_html) > MAX_CONTENT_HTML_CHARS:
@@ -985,6 +1009,41 @@ def parse_epub_magazine_articles(
             except Exception:
                 raw_entries = []
 
+        priority_keywords = [
+            str(s).strip().lower()
+            for s in (source.get("prioritySections") or [])
+            if str(s).strip()
+        ]
+        skip_section_keywords = [
+            str(s).strip().lower()
+            for s in (source.get("skipSections") or [])
+            if str(s).strip()
+        ]
+        strip_external_links = bool(source.get("stripExternalLinks", True))
+
+        if skip_section_keywords:
+            raw_entries = [
+                (sec, ttl, mp)
+                for (sec, ttl, mp) in raw_entries
+                if not any(kw in (sec or "").lower() for kw in skip_section_keywords)
+            ]
+
+        if priority_keywords:
+            def _section_rank(sec_name: str) -> int:
+                low = (sec_name or "").strip().lower()
+                for idx, kw in enumerate(priority_keywords):
+                    if kw in low:
+                        return idx
+                return len(priority_keywords)
+
+            raw_entries = [
+                entry
+                for _, entry in sorted(
+                    enumerate(raw_entries),
+                    key=lambda pair: (_section_rank(pair[1][0]), pair[0]),
+                )
+            ]
+
         for section, nav_title, member_path in raw_entries:
             if len(articles) >= max_items:
                 break
@@ -1015,6 +1074,7 @@ def parse_epub_magazine_articles(
                 name_map=name_map,
                 out_dir=out_dir,
                 media_public_base=media_public_base,
+                strip_external_links=strip_external_links,
             )
             plain = clean_plain_text(cleaned_html)
             word_count = len(WORD_TOKEN_RE.findall(plain))
@@ -1290,6 +1350,41 @@ def build_status_html(manifest: dict[str, Any]) -> str:
 """
 
 
+def build_auto_curation_payload(cfg: dict[str, Any], sources: list[dict[str, Any]]) -> dict[str, Any] | None:
+    raw_cfg = cfg.get("autoCuration")
+    if not isinstance(raw_cfg, dict):
+        return None
+    rule_version = int(raw_cfg.get("ruleVersion") or 0)
+    if rule_version <= 0:
+        return None
+    ensure_feeds: list[dict[str, Any]] = []
+    for src in sources:
+        if not src.get("autoSubscribe"):
+            continue
+        xml_u = (src.get("xmlUrl") or "").strip()
+        title = (src.get("title") or "").strip()
+        if not xml_u or not title:
+            continue
+        ensure_feeds.append({
+            "title": title,
+            "groupName": (src.get("groupName") or "商业").strip(),
+            "xmlUrl": xml_u,
+            "htmlUrl": (src.get("htmlUrl") or "").strip(),
+            "restoreIfDeleted": bool(src.get("restoreIfDeleted", False)),
+        })
+    remove_urls = [
+        str(u).strip()
+        for u in (raw_cfg.get("removeIfUnreadAndUnbookmarked") or [])
+        if str(u).strip()
+    ]
+    return {
+        "ruleVersion": rule_version,
+        "label": str(raw_cfg.get("label") or "").strip(),
+        "ensureFeeds": ensure_feeds,
+        "removeIfUnreadAndUnbookmarked": remove_urls,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="PrismRead Curated Article Relay Builder")
     parser.add_argument("--sources", default="scripts/relay_sources.json", help="Path to relay_sources.json")
@@ -1352,6 +1447,8 @@ def main() -> int:
         grp = art.get("groupName") or "默认精选"
         group_counts[grp] = group_counts.get(grp, 0) + 1
 
+    auto_curation = build_auto_curation_payload(cfg, sources)
+
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     payload = {
         "version": cfg.get("version", 1),
@@ -1362,6 +1459,8 @@ def main() -> int:
         "groups": list(group_counts.keys()),
         "articles": deduped,
     }
+    if auto_curation is not None:
+        payload["autoCuration"] = auto_curation
 
     reports.sort(key=lambda r: (not r["ok"], r["groupName"], r["title"]))
     ok_count = sum(1 for r in reports if r["ok"])
@@ -1429,6 +1528,8 @@ def main() -> int:
         "sources": sources_meta,
         "articles": index_articles,
     }
+    if auto_curation is not None:
+        index_payload["autoCuration"] = auto_curation
     (out_dir / "index.json").write_text(
         json.dumps(index_payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
