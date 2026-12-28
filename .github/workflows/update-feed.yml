@@ -1,30 +1,25 @@
-name: Update Curated Feed & Cloud Mirror
+name: Sync Cloud Bookshelf Only
 
 on:
-  schedule:
-    # 每 4 小时自动抓取并更新文章 JSON
-    - cron: '17 */4 * * *'
   push:
     branches: [main]
     paths:
       - 'books/**'
-      - 'scripts/relay_sources.json'
       - 'scripts/sync_cloud_mirror.py'
-      - 'scripts/sync_curated_relay.py'
       - '.github/workflows/update-feed.yml'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: update-feed-cos
+  group: update-books-cos
   cancel-in-progress: false
 
 jobs:
-  update:
+  sync-books:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - name: Checkout prismread-feed
         uses: actions/checkout@v6
@@ -34,46 +29,7 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install system ffmpeg
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
-
-      - name: Install feed dependencies
-        run: python -m pip install --upgrade pip beautifulsoup4 lxml Pillow requests
-
-      - name: Fetch and build curated_articles.json & index.json
-        if: ${{ github.event_name != 'push' }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          python3 scripts/sync_curated_relay.py --sources scripts/relay_sources.json --out-dir .
-          python3 - << 'PYEOF'
-          import json
-          from pathlib import Path
-          data = json.loads(Path("curated_articles.json").read_text(encoding="utf-8"))
-          idx = json.loads(Path("index.json").read_text(encoding="utf-8"))
-          count = len(data.get("articles") or [])
-          idx_count = len(idx.get("articles") or [])
-          print(f"Verified curated_articles.json={count}, index.json={idx_count}")
-          if count < 10 or idx_count < 10:
-              raise SystemExit(f"Too few articles fetched ({count}/{idx_count}), aborting commit.")
-          PYEOF
-
-      - name: Commit and push updated JSON feed
-        if: ${{ github.event_name != 'push' }}
-        run: |
-          git config user.name "PrismRead Relay Bot"
-          git config user.email "relay-bot@prismread.app"
-          git add index.json curated_articles.json manifest.json index.html
-          if git diff --cached --quiet; then
-            echo "No changes to feed files."
-          else
-            git commit -m "chore(relay): auto-sync curated articles"
-            git push origin main
-          fi
-
-      - name: Sync feed and books to Aliyun OSS
+      - name: Sync books to Aliyun OSS
         env:
           OSS_BUCKET: ${{ secrets.OSS_BUCKET }}
           OSS_ENDPOINT: ${{ secrets.OSS_ENDPOINT }}
@@ -87,10 +43,9 @@ jobs:
             exit 0
           fi
           python -m pip install oss2
-          python3 scripts/sync_cloud_mirror.py --provider oss
+          python3 scripts/sync_cloud_mirror.py --provider oss --verify-books-sha
 
-      - name: Sync feed, media, audio and books to Tencent COS
-        timeout-minutes: 25
+      - name: Sync books to Tencent COS
         env:
           COS_BUCKET: ${{ secrets.COS_BUCKET }}
           COS_REGION: ${{ secrets.COS_REGION }}
@@ -106,8 +61,4 @@ jobs:
             exit 0
           fi
           python -m pip install cos-python-sdk-v5
-          EXTRA_ARGS="--max-new-audio 10 --time-budget-sec 900"
-          if [ "${{ github.event_name }}" = "push" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --verify-books-sha"
-          fi
-          python3 -u scripts/sync_cloud_mirror.py --provider cos $EXTRA_ARGS
+          python3 -u scripts/sync_cloud_mirror.py --provider cos --verify-books-sha
